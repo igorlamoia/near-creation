@@ -549,7 +549,7 @@ export default function Pricing() {
               </Field>
             </div>
             <Field label="Categoria (opcional)">
-              <input
+              <select
                 value={productDraft.category}
                 onChange={(event) =>
                   setProductDraft({
@@ -557,8 +557,14 @@ export default function Pricing() {
                     category: event.target.value,
                   })
                 }
-                placeholder="Ex.: Chaveiros"
-              />
+              >
+                <option value="">Sem categoria</option>
+                {db.settings.productCategories.map((category) => (
+                  <option value={category} key={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
             </Field>
             <div className="modal-actions">
               <button

@@ -53,10 +53,7 @@ export default function FilamentFields({
               <option value="">Selecione</option>
               {available.map((material) => (
                 <option key={material.id} value={material.id}>
-                  {material.name} ·{' '}
-                  {money(
-                    materialBalance(material.id, db.movements, material.stockBaseline).average,
-                  )}
+                  {material.name} · {money(materialBalance(material.id, db.movements).average)}
                   /kg
                 </option>
               ))}

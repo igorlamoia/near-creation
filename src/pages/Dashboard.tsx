@@ -15,7 +15,7 @@ export default function Dashboard() {
   }
   const materialSummary = db.materials.map((material) => ({
     material,
-    balance: materialBalance(material.id, db.movements, material.stockBaseline),
+    balance: materialBalance(material.id, db.movements),
   }))
   const stockValue = materialSummary.reduce((sum, item) => sum + item.balance.value, 0)
   const lowMaterials = materialSummary.filter(

@@ -997,6 +997,94 @@ td strong {
 .toast button {
   @apply grid size-7 place-items-center rounded-lg bg-brand-purple/20 text-brand-purple;
 }
+.filters-grid {
+  @apply mb-5 grid gap-3;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(4, minmax(120px, 1fr));
+}
+.purchase-line {
+  @apply grid items-center gap-2;
+  grid-template-columns: minmax(150px, 1fr) 100px 120px 36px;
+}
+.purchase-line input,
+.purchase-line select {
+  @apply h-10 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 text-xs text-text-primary outline-none;
+  color-scheme: dark;
+}
+.purchase-line input::placeholder {
+  @apply text-text-secondary/65;
+}
+.purchase-line select option {
+  @apply bg-elevated text-text-primary;
+}
+.purchase-line input:focus,
+.purchase-line select:focus {
+  @apply border-brand-purple;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-purple) 18%, transparent);
+}
+.purchase-line .icon-action {
+  @apply bg-brand-pink/20 text-brand-pink;
+}
+.check-row {
+  @apply flex items-center gap-3 rounded-xl border border-border bg-elevated p-3 text-sm text-text-primary;
+}
+.check-row input {
+  @apply size-4 accent-brand-purple;
+}
+.document-detail {
+  @apply grid gap-3;
+}
+.detail-row {
+  @apply grid items-center gap-3 rounded-xl border border-border bg-elevated p-3;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.detail-row span {
+  @apply text-sm text-text-secondary;
+}
+.table-subtitle {
+  @apply mt-1 block text-[10px] font-semibold uppercase tracking-wider text-brand-pink;
+}
+.table-subtitle.neutral {
+  @apply text-text-secondary;
+}
+.period-picker {
+  @apply flex items-end gap-3 rounded-xl border border-border bg-surface p-3;
+}
+.period-picker > svg {
+  @apply mb-3 shrink-0 text-brand-purple;
+}
+.period-picker .field {
+  @apply min-w-36;
+}
+.categories-panel {
+  @apply mt-5;
+}
+.category-settings-grid {
+  @apply grid grid-cols-2 gap-4;
+}
+.category-settings-card {
+  @apply rounded-xl border border-border bg-elevated p-4;
+}
+.category-settings-heading {
+  @apply mb-4 flex flex-wrap items-center justify-between gap-3;
+}
+.category-settings-heading > div {
+  @apply flex items-center gap-2 text-text-primary;
+}
+.category-settings-heading svg {
+  @apply text-brand-purple;
+}
+.category-chip-list {
+  @apply grid gap-2;
+}
+.category-chip {
+  @apply flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2;
+}
+.category-chip > span {
+  @apply truncate text-sm text-text-primary;
+}
+textarea {
+  @apply min-h-24 resize-y;
+}
 .result-placeholder svg {
   @apply mx-auto mb-3 text-brand-purple;
 }
@@ -1027,5 +1115,23 @@ td strong {
   .settings-grid .section-heading,
   .channels-panel .section-heading {
     @apply flex-col items-start;
+  }
+  .filters-grid,
+  .purchase-line {
+    grid-template-columns: 1fr;
+  }
+  .purchase-line .icon-action {
+    justify-self: end;
+  }
+  .period-picker {
+    @apply w-full flex-wrap;
+  }
+  .category-settings-grid {
+    @apply grid-cols-1;
+  }
+}
+@media (max-width: 980px) and (min-width: 621px) {
+  .filters-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

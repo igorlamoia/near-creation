@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Pencil, Plus, Save, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Save, Tags, Trash2 } from 'lucide-react'
 import { type Channel, id, money, number } from '../lib/domain'
 import PrinterSettings from '../components/PrinterSettings'
 import Modal from '../components/Modal'
@@ -18,6 +18,8 @@ export default function Settings() {
   })
   const [channelModalOpen, setChannelModalOpen] = useState(false)
   const [editingChannelId, setEditingChannelId] = useState('')
+  const [categoryModal, setCategoryModal] = useState<'product' | 'expense' | null>(null)
+  const [categoryName, setCategoryName] = useState('')
   function openAddChannel() {
     setEditingChannelId('')
     setChannelDraft({ name: '', fixedFee: 0, percentFee: 0 })
@@ -61,6 +63,45 @@ export default function Settings() {
     )
       setChannelModalOpen(false)
   }
+  async function saveCategory(event: FormEvent) {
+    event.preventDefault()
+    if (!categoryModal) return
+    const name = categoryName.trim()
+    if (!name) return flash('Informe o nome da categoria.')
+    if (name.toLocaleLowerCase('pt-BR') === 'sem categoria')
+      return flash('Use outro nome; "Sem categoria" é uma opção reservada.')
+    const key = categoryModal === 'product' ? 'productCategories' : 'expenseCategories'
+    if (
+      db.settings[key].some(
+        (category) => category.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'),
+      )
+    )
+      return flash('Essa categoria já está cadastrada.')
+    const settings = {
+      ...db.settings,
+      [key]: [...db.settings[key], name].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    }
+    if (await commit({ ...db, settings }, 'Categoria cadastrada.')) setCategoryModal(null)
+  }
+  async function removeCategory(kind: 'product' | 'expense', category: string) {
+    const inUse =
+      kind === 'product'
+        ? db.products.some(
+            (product) =>
+              product.category.toLocaleLowerCase('pt-BR') === category.toLocaleLowerCase('pt-BR'),
+          )
+        : db.purchases.some(
+            (purchase) =>
+              purchase.category.toLocaleLowerCase('pt-BR') === category.toLocaleLowerCase('pt-BR'),
+          )
+    if (inUse) return flash('A categoria está em uso e não pode ser removida.')
+    const key = kind === 'product' ? 'productCategories' : 'expenseCategories'
+    const settings = {
+      ...db.settings,
+      [key]: db.settings[key].filter((item) => item !== category),
+    }
+    await commit({ ...db, settings }, 'Categoria removida.')
+  }
   return (
     <>
       <div className="page-title">
@@ -71,6 +112,65 @@ export default function Settings() {
         </div>
       </div>
       <PrinterSettings db={db} commit={commit} flash={flash} />
+      <section className="panel categories-panel">
+        <SectionHeading
+          eyebrow="ORGANIZAÇÃO"
+          title="Categorias"
+          text="Mantenha produtos e lançamentos financeiros em catálogos separados."
+        />
+        <div className="category-settings-grid">
+          {(
+            [
+              {
+                kind: 'product' as const,
+                title: 'Categorias de produtos',
+                items: db.settings.productCategories,
+              },
+              {
+                kind: 'expense' as const,
+                title: 'Categorias financeiras',
+                items: db.settings.expenseCategories,
+              },
+            ] as const
+          ).map((group) => (
+            <div className="category-settings-card" key={group.kind}>
+              <div className="category-settings-heading">
+                <div>
+                  <Tags size={18} aria-hidden="true" />
+                  <strong>{group.title}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => {
+                    setCategoryName('')
+                    setCategoryModal(group.kind)
+                  }}
+                >
+                  <Plus aria-hidden="true" /> Adicionar
+                </button>
+              </div>
+              {group.items.length ? (
+                <div className="category-chip-list">
+                  {group.items.map((category) => (
+                    <div className="category-chip" key={category}>
+                      <span>{category}</span>
+                      <IconAction
+                        icon={Trash2}
+                        tone="pink"
+                        label={`Remover categoria ${category}`}
+                        onClick={() => void removeCategory(group.kind, category)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="quiet-message">Nenhuma categoria cadastrada.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="panel channels-panel">
         <SectionHeading
           eyebrow="VENDAS"
@@ -182,6 +282,41 @@ export default function Settings() {
           </Modal>
         )}
       </section>
+      {categoryModal && (
+        <Modal
+          title={
+            categoryModal === 'product'
+              ? 'Adicionar categoria de produto'
+              : 'Adicionar categoria financeira'
+          }
+          eyebrow="CATEGORIAS"
+          onClose={() => setCategoryModal(null)}
+        >
+          <form className="form-grid" onSubmit={saveCategory}>
+            <Field label="Nome da categoria">
+              <input
+                value={categoryName}
+                onChange={(event) => setCategoryName(event.target.value)}
+                placeholder={categoryModal === 'product' ? 'Ex.: Chaveiros' : 'Ex.: Internet'}
+                required
+                autoFocus
+              />
+            </Field>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => setCategoryModal(null)}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="button button-primary">
+                <Save aria-hidden="true" /> Cadastrar categoria
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   )
 }

@@ -6,6 +6,8 @@ import Pricing from './pages/Pricing'
 import Products from './pages/Products'
 import Settings from './pages/Settings'
 import Simulator from './pages/Simulator'
+import Finance from './pages/Finance'
+import Purchases from './pages/Purchases'
 
 const rootRoute = createRootRoute({ component: RouteLayout })
 
@@ -23,6 +25,16 @@ const materialsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/materials',
   component: Materials,
+})
+const financeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/finance',
+  component: Finance,
+})
+const purchasesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/purchases',
+  component: Purchases,
 })
 const pricingRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -53,6 +65,8 @@ const legacySimulatorRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   dashboardRoute,
   dashboardAliasRoute,
+  financeRoute,
+  purchasesRoute,
   materialsRoute,
   pricingRoute,
   productsRoute,

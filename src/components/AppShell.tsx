@@ -7,6 +7,8 @@ import { useAppStore } from '../store/useAppStore'
 
 const labels: Record<SidebarPage, string> = {
   dashboard: 'Dashboard',
+  finance: 'Financeiro',
+  purchases: 'Despesas e compras',
   materials: 'Materiais e insumos',
   pricing: 'Precificação',
   products: 'Produtos e estoque',
@@ -23,7 +25,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     .replace(/^\//, '')
     .split('/')[0]
   const page = (
-    ['materials', 'pricing', 'products', 'settings'].includes(segment) ? segment : 'dashboard'
+    ['finance', 'purchases', 'materials', 'pricing', 'products', 'settings'].includes(segment)
+      ? segment
+      : 'dashboard'
   ) as SidebarPage
 
   useEffect(() => {

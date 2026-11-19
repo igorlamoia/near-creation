@@ -1,808 +1,522 @@
-import { SegmentedControl } from '../components/ui/segmented-control'
 import { useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  History,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Save,
+} from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
 import {
   type Material,
   type MaterialKind,
-  type Movement,
+  type MaterialMovement,
   id,
   materialBalance,
   money,
   number,
+  postMaterialAdjustment,
+  reverseMaterialAdjustment,
   today,
 } from '../lib/domain'
-import MaterialColorInput, { MaterialColor } from '../components/MaterialColorInput'
-import { normalizeMaterialColor } from '../lib/materialColor'
-import Modal from '../components/Modal'
-import IconAction from '../components/IconAction'
 import DecimalInput from '../components/DecimalInput'
-import Field from '../components/Field'
 import Empty from '../components/Empty'
+import Field from '../components/Field'
+import IconAction from '../components/IconAction'
+import MaterialColorInput, { MaterialColor } from '../components/MaterialColorInput'
+import Modal from '../components/Modal'
 import SectionHeading from '../components/SectionHeading'
+import { normalizeMaterialColor } from '../lib/materialColor'
 import { useAppStore } from '../store/useAppStore'
+import { SegmentedControl } from '../components/ui/segmented-control'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table'
 
-const categories: {
-  kind: MaterialKind
-  title: string
-  singular: string
-  unit: Material['unit']
-}[] = [
-  { kind: 'Filamento', title: 'Filamentos', singular: 'filamento', unit: 'kg' },
-  { kind: 'Embalagem', title: 'Embalagens', singular: 'embalagem', unit: 'un' },
-  { kind: 'Acessório', title: 'Acessórios', singular: 'acessório', unit: 'un' },
-  { kind: 'Outro', title: 'Outros', singular: 'outro insumo', unit: 'un' },
+const categories: { kind: MaterialKind; title: string; unit: Material['unit'] }[] = [
+  { kind: 'Filamento', title: 'Filamentos', unit: 'kg' },
+  { kind: 'Embalagem', title: 'Embalagens', unit: 'un' },
+  { kind: 'Acessório', title: 'Acessórios', unit: 'un' },
+  { kind: 'Outro', title: 'Outros', unit: 'un' },
 ]
+
+const movementLabel: Record<MaterialMovement['type'], string> = {
+  purchase: 'Compra',
+  adjustment_in: 'Ajuste de entrada',
+  adjustment_out: 'Ajuste de saída',
+  opening_balance: 'Saldo inicial',
+  reversal: 'Estorno',
+  legacy: 'Histórico legado',
+}
 
 export default function Materials() {
   const { db, commit, setNotice: flash } = useAppStore()
-  const [activeKind, setActiveKind] = useState<MaterialKind>('Filamento')
-  const activeCategory = categories.find((category) => category.kind === activeKind)!
-  const [materialForm, setMaterialForm] = useState({
+  const navigate = useNavigate()
+  const [materialModal, setMaterialModal] = useState(false)
+  const [editingId, setEditingId] = useState('')
+  const [materialDraft, setMaterialDraft] = useState({
     name: '',
     kind: 'Filamento' as MaterialKind,
     unit: 'kg' as Material['unit'],
     minimum: 0,
-    quantity: 0,
-    unitCost: 0,
+    color: '',
   })
-  const [newMaterialColor, setNewMaterialColor] = useState('')
-  const [selectedMaterial, setSelectedMaterial] = useState('')
-  const [materialModal, setMaterialModal] = useState<'material' | 'movement' | null>(null)
-  const [editingMaterialId, setEditingMaterialId] = useState('')
-  const [editingMovementId, setEditingMovementId] = useState('')
-  const [deleteMovementId, setDeleteMovementId] = useState('')
-  const [purchase, setPurchase] = useState({
-    quantity: 0,
-    unitCost: 0,
-    date: today(),
-    note: '',
-  })
+  const [adjustmentMaterialId, setAdjustmentMaterialId] = useState('')
   const [adjustment, setAdjustment] = useState({
+    direction: 'out' as 'in' | 'out',
     quantity: 0,
+    unitCost: 0,
     date: today(),
     note: '',
   })
-  const [materialTab, setMaterialTab] = useState<'purchase' | 'adjustment'>('purchase')
-  const materialSummary = db.materials.map((material) => ({
+  const [reversalId, setReversalId] = useState('')
+  const [reversal, setReversal] = useState({ date: today(), note: '' })
+  const summaries = db.materials.map((material) => ({
     material,
-    balance: materialBalance(material.id, db.movements, material.stockBaseline),
+    balance: materialBalance(material.id, db.movements),
   }))
-  const selected = db.materials.find((m) => m.id === selectedMaterial)
-  const selectedBalance = selected
-    ? materialBalance(selected.id, db.movements, selected.stockBaseline)
-    : null
-  function openAddMaterial(kind: MaterialKind) {
+
+  function openNew(kind: MaterialKind) {
     const category = categories.find((item) => item.kind === kind)!
-    setActiveKind(kind)
-    setEditingMaterialId('')
-    setMaterialForm({
-      name: '',
-      kind,
-      unit: category.unit,
-      minimum: 0,
-      quantity: 0,
-      unitCost: 0,
-    })
-    setNewMaterialColor('')
-    setMaterialModal('material')
+    setEditingId('')
+    setMaterialDraft({ name: '', kind, unit: category.unit, minimum: 0, color: '' })
+    setMaterialModal(true)
   }
-  function openEditMaterial(material: Material) {
-    setActiveKind(material.kind)
-    const balance = materialBalance(material.id, db.movements, material.stockBaseline)
-    const currentCost =
-      balance.quantity === 0 ? (material.stockBaseline?.unitCost ?? 0) : balance.average
-    setEditingMaterialId(material.id)
-    setMaterialForm({
+
+  function openEdit(material: Material) {
+    setEditingId(material.id)
+    setMaterialDraft({
       name: material.name,
       kind: material.kind,
       unit: material.unit,
       minimum: material.minimum,
-      quantity: balance.quantity,
-      unitCost: currentCost,
+      color: material.color ?? '',
     })
-    setNewMaterialColor(material.color || '')
-    setMaterialModal('material')
+    setMaterialModal(true)
   }
-  function openMovement(kind: MaterialKind, materialId?: string) {
-    setActiveKind(kind)
-    setEditingMovementId('')
-    setSelectedMaterial(materialId || db.materials.find((item) => item.kind === kind)?.id || '')
-    setMaterialTab('purchase')
-    setPurchase({ quantity: 0, unitCost: 0, date: today(), note: '' })
-    setAdjustment({ quantity: 0, date: today(), note: '' })
-    setMaterialModal('movement')
-  }
-  function openEditMovement(movement: Movement) {
-    setActiveKind(db.materials.find((item) => item.id === movement.materialId)!.kind)
-    setEditingMovementId(movement.id)
-    setSelectedMaterial(movement.materialId)
-    setMaterialTab(movement.type)
-    if (movement.type === 'purchase')
-      setPurchase({
-        quantity: movement.quantity,
-        unitCost: movement.unitCost,
-        date: movement.date,
-        note: movement.note,
-      })
-    else
-      setAdjustment({
-        quantity: Math.abs(movement.quantity),
-        date: movement.date,
-        note: movement.note,
-      })
-    setMaterialModal('movement')
-  }
+
   async function saveMaterial(event: FormEvent) {
     event.preventDefault()
-    const name = materialForm.name.trim()
+    const name = materialDraft.name.trim()
     if (!name) return flash('Informe o nome do material.')
-    if (
-      [materialForm.minimum, materialForm.quantity, materialForm.unitCost].some(
-        (value) => !Number.isFinite(value) || value < 0,
-      )
-    )
-      return flash('Estoque mínimo, saldo e custo devem ser valores válidos não negativos.')
-    if (materialForm.kind === 'Filamento' && materialForm.unit !== 'kg')
+    if (!Number.isFinite(materialDraft.minimum) || materialDraft.minimum < 0)
+      return flash('Informe um estoque mínimo válido.')
+    if (materialDraft.kind === 'Filamento' && materialDraft.unit !== 'kg')
       return flash('Filamentos devem ser cadastrados em kg.')
-    const color = normalizeMaterialColor(newMaterialColor)
-    if (newMaterialColor.trim() && !color) return flash('Informe uma cor HEX ou RGB válida.')
-    const existing = db.materials.find((material) => material.id === editingMaterialId)
-    if (existing) {
-      const usedInQuotes = db.products.some((product) =>
-        product.quotes.some(
-          (quote) =>
-            quote.sheet.filaments.some((line) => line.materialId === existing.id) ||
-            quote.sheet.lines.some((line) => line.materialId === existing.id),
-        ),
-      )
-      if (
-        (usedInQuotes || db.movements.some((movement) => movement.materialId === existing.id)) &&
-        (materialForm.kind !== existing.kind || materialForm.unit !== existing.unit)
-      )
-        return flash('Tipo e unidade não podem mudar após movimentações ou uso em fichas.')
-      const balance = materialBalance(existing.id, db.movements, existing.stockBaseline)
-      const currentCost =
-        balance.quantity === 0 ? (existing.stockBaseline?.unitCost ?? 0) : balance.average
-      const stockChanged =
-        Math.abs(materialForm.quantity - balance.quantity) > 1e-9 ||
-        Math.abs(materialForm.unitCost - currentCost) > 1e-9
-      const updated: Material = {
-        ...existing,
-        name,
-        kind: materialForm.kind,
-        unit: materialForm.unit,
-        minimum: materialForm.minimum,
-        color,
-        stockBaseline: stockChanged
-          ? {
-              quantity: materialForm.quantity,
-              unitCost: materialForm.unitCost,
-              includedMovementIds: db.movements
-                .filter((movement) => movement.materialId === existing.id)
-                .map((movement) => movement.id),
-            }
-          : existing.stockBaseline,
-      }
-      if (
-        await commit(
-          {
-            ...db,
-            materials: db.materials.map((material) =>
-              material.id === existing.id ? updated : material,
-            ),
-          },
-          'Material e inventário atualizados.',
-        )
-      )
-        setMaterialModal(null)
-      return
-    }
-    const newMaterial: Material = {
-      id: id(),
-      name,
-      kind: materialForm.kind,
-      unit: materialForm.unit,
-      minimum: materialForm.minimum,
-      color,
-      stockBaseline:
-        materialForm.quantity > 0 || materialForm.unitCost > 0
-          ? {
-              quantity: materialForm.quantity,
-              unitCost: materialForm.unitCost,
-              includedMovementIds: [],
-            }
-          : null,
-      createdAt: new Date().toISOString(),
-    }
+    const color = normalizeMaterialColor(materialDraft.color)
+    if (materialDraft.color.trim() && !color) return flash('Informe uma cor HEX ou RGB válida.')
+    const existing = db.materials.find((material) => material.id === editingId)
     if (
-      await commit(
-        { ...db, materials: [...db.materials, newMaterial] },
-        'Material cadastrado com sucesso.',
-      )
-    ) {
-      setSelectedMaterial(newMaterial.id)
-      setMaterialModal(null)
-    }
-  }
-  async function addMovement(event: FormEvent) {
-    event.preventDefault()
-    if (!selected) return flash('Selecione um material.')
-    const existing = db.movements.find((movement) => movement.id === editingMovementId)
-    const saveMovement = async (movement: Movement, message: string) => {
-      const movements = existing
-        ? db.movements.map((item) => (item.id === existing.id ? movement : item))
-        : [...db.movements, movement]
-      const material = db.materials.find((item) => item.id === movement.materialId)
-      if (
-        material &&
-        materialBalance(material.id, movements, material.stockBaseline).quantity < -1e-9
-      )
-        return flash(
-          'A movimentação deixaria o estoque negativo. Ajuste a quantidade ou edite o saldo diretamente.',
-        )
-      if (await commit({ ...db, movements }, message)) {
-        setEditingMovementId('')
-        setMaterialModal(null)
-      }
-    }
-    if (materialTab === 'purchase') {
-      if (
-        !Number.isFinite(purchase.quantity) ||
-        !Number.isFinite(purchase.unitCost) ||
-        purchase.quantity <= 0 ||
-        purchase.unitCost < 0 ||
-        !purchase.date
-      )
-        return flash('Informe quantidade, preço e data válidos.')
-      const movement: Movement = {
-        id: existing?.id ?? id(),
-        materialId: selected.id,
-        type: 'purchase' as const,
-        quantity: purchase.quantity,
-        unitCost: purchase.unitCost,
-        date: purchase.date,
-        note: purchase.note.trim(),
-        createdAt: existing?.createdAt ?? new Date().toISOString(),
-      }
-      await saveMovement(
-        movement,
-        existing ? 'Movimentação atualizada.' : 'Entrada registrada. O custo médio foi atualizado.',
-      )
-    } else {
-      const available = existing
-        ? materialBalance(
-            selected.id,
-            db.movements.filter((movement) => movement.id !== existing.id),
-            selected.stockBaseline,
-          ).quantity
-        : selectedBalance?.quantity || 0
-      if (
-        !Number.isFinite(adjustment.quantity) ||
-        adjustment.quantity <= 0 ||
-        (existing &&
-          !selected.stockBaseline?.includedMovementIds.includes(existing.id) &&
-          adjustment.quantity > available) ||
-        (!existing && adjustment.quantity > available) ||
-        !adjustment.date ||
-        !adjustment.note.trim()
-      )
-        return flash('Informe uma saída válida e o motivo do ajuste.')
-      const movement: Movement = {
-        id: existing?.id ?? id(),
-        materialId: selected.id,
-        type: 'adjustment' as const,
-        quantity: -adjustment.quantity,
-        unitCost: selectedBalance!.average,
-        date: adjustment.date,
-        note: adjustment.note.trim(),
-        createdAt: existing?.createdAt ?? new Date().toISOString(),
-      }
-      await saveMovement(
-        movement,
-        existing ? 'Movimentação atualizada.' : 'Ajuste de estoque registrado.',
-      )
-    }
-  }
-  async function deleteMovement() {
-    if (!deleteMovementId) return
-    if (
-      await commit(
-        {
-          ...db,
-          movements: db.movements.filter((movement) => movement.id !== deleteMovementId),
-        },
-        'Movimentação excluída.',
-      )
+      existing &&
+      db.movements.some((movement) => movement.materialId === existing.id) &&
+      (existing.kind !== materialDraft.kind || existing.unit !== materialDraft.unit)
     )
-      setDeleteMovementId('')
+      return flash('Tipo e unidade não podem mudar depois da primeira movimentação.')
+    const material: Material = {
+      id: existing?.id ?? id(),
+      name,
+      kind: materialDraft.kind,
+      unit: materialDraft.unit,
+      minimum: materialDraft.minimum,
+      color,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    }
+    const materials = existing
+      ? db.materials.map((item) => (item.id === existing.id ? material : item))
+      : [...db.materials, material]
+    if (
+      await commit({ ...db, materials }, existing ? 'Material atualizado.' : 'Material cadastrado.')
+    )
+      setMaterialModal(false)
   }
+
+  function openAdjustment(materialId: string) {
+    setAdjustmentMaterialId(materialId)
+    setAdjustment({ direction: 'out', quantity: 0, unitCost: 0, date: today(), note: '' })
+  }
+
+  async function saveAdjustment(event: FormEvent) {
+    event.preventDefault()
+    try {
+      const next = postMaterialAdjustment(db, {
+        materialId: adjustmentMaterialId,
+        ...adjustment,
+      })
+      if (await commit(next, 'Ajuste de estoque registrado.')) setAdjustmentMaterialId('')
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Não foi possível registrar o ajuste.')
+    }
+  }
+
+  async function saveReversal(event: FormEvent) {
+    event.preventDefault()
+    try {
+      const next = reverseMaterialAdjustment(db, reversalId, reversal.date, reversal.note)
+      if (await commit(next, 'Ajuste estornado.')) setReversalId('')
+    } catch (error) {
+      flash(error instanceof Error ? error.message : 'Não foi possível estornar o ajuste.')
+    }
+  }
+
+  const selected = db.materials.find((material) => material.id === adjustmentMaterialId)
+  const adjustmentMovements = new Set(
+    db.movements
+      .filter((movement) => movement.reversesMovementId)
+      .map((movement) => movement.reversesMovementId),
+  )
+
   return (
     <>
       <div className="page-title">
         <div>
-          <span className="eyebrow">INVENTÁRIO</span>
+          <span className="eyebrow">ESTOQUE DE INSUMOS</span>
           <h1>Materiais e insumos</h1>
-          <p>Registre entradas, acompanhe saldos e preserve o histórico de preços.</p>
+          <p>Compras, ajustes e custos preservados em um histórico auditável.</p>
         </div>
+        <button
+          className="button button-primary"
+          onClick={() => void navigate({ to: '/purchases' })}
+        >
+          <Plus aria-hidden="true" /> Registrar compra
+        </button>
       </div>
-      {materialModal === 'material' && (
-        <Modal
-          key={`material-${activeKind}`}
-          title={`${editingMaterialId ? 'Editar' : 'Adicionar'} ${activeCategory.singular}`}
-          eyebrow={activeCategory.title.toUpperCase()}
-          onClose={() => setMaterialModal(null)}
-        >
-          <section className="panel">
-            <SectionHeading
-              eyebrow={editingMaterialId ? 'ALTERAR CADASTRO' : 'NOVO CADASTRO'}
-              title={`Dados de ${activeCategory.title.toLowerCase()}`}
-            />
-            <form onSubmit={saveMaterial} className="form-grid">
-              <Field label="Nome do material">
-                <input
-                  value={materialForm.name}
-                  onChange={(e) =>
-                    setMaterialForm({
-                      ...materialForm,
-                      name: e.target.value,
-                    })
-                  }
-                  placeholder={
-                    activeKind === 'Filamento'
-                      ? 'Ex.: PLA Branco'
-                      : activeKind === 'Embalagem'
-                        ? 'Ex.: Caixa de envio'
-                        : activeKind === 'Acessório'
-                          ? 'Ex.: Argola de chaveiro'
-                          : 'Ex.: Cola'
-                  }
-                  required
-                />
-              </Field>
-              <div className="form-row">
-                <Field label="Tipo">
-                  <input value={materialForm.kind} readOnly />
-                </Field>
-                <Field label="Unidade">
-                  <select
-                    value={materialForm.unit}
-                    disabled={materialForm.kind === 'Filamento'}
-                    onChange={(e) =>
-                      setMaterialForm({
-                        ...materialForm,
-                        unit: e.target.value as Material['unit'],
-                      })
-                    }
-                  >
-                    <option value="kg">kg</option>
-                    <option value="un">unidade</option>
-                    <option value="ml">ml</option>
-                  </select>
-                </Field>
-              </div>
-              <Field label="Estoque mínimo">
-                <DecimalInput
-                  min="0"
-                  step="any"
-                  value={materialForm.minimum}
-                  placeholder="Ex.: 1"
-                  onValueChange={(value) =>
-                    setMaterialForm({
-                      ...materialForm,
-                      minimum: value ?? 0,
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Cor (opcional)" hint="Selecione uma cor ou digite HEX/RGB.">
-                <MaterialColorInput
-                  id="new-material-color"
-                  value={newMaterialColor}
-                  onChange={setNewMaterialColor}
-                />
-              </Field>
-              <div className="form-row">
-                <Field
-                  label={`Saldo atual (${materialForm.unit})`}
-                  hint="Pode ser editado diretamente, sem criar movimentação."
-                >
-                  <DecimalInput
-                    min="0"
-                    step="any"
-                    value={materialForm.quantity}
-                    placeholder="Ex.: 1"
-                    onValueChange={(value) =>
-                      setMaterialForm({
-                        ...materialForm,
-                        quantity: value ?? 0,
-                      })
-                    }
-                  />
-                </Field>
-                <Field label={`Custo médio por ${materialForm.unit}`}>
-                  <DecimalInput
-                    min="0"
-                    step="any"
-                    value={materialForm.unitCost}
-                    placeholder="Ex.: 100"
-                    onValueChange={(value) =>
-                      setMaterialForm({
-                        ...materialForm,
-                        unitCost: value ?? 0,
-                      })
-                    }
-                  />
-                </Field>
-              </div>
-              {editingMaterialId && (
-                <p className="modal-explanation">
-                  Ao alterar o saldo ou custo médio, as movimentações já registradas deixam de
-                  afetar o inventário. As próximas movimentações poderão ser editadas ou excluídas e
-                  recalcularão o saldo.
-                </p>
-              )}
-              <button className="button button-primary" type="submit">
-                {editingMaterialId ? 'Salvar alterações' : `Cadastrar ${activeCategory.singular}`}{' '}
-                <Save aria-hidden="true" />
-              </button>
-            </form>
-          </section>
-        </Modal>
-      )}
-      {materialModal === 'movement' && (
-        <Modal
-          key={`movement-${activeKind}`}
-          title={`${editingMovementId ? 'Editar' : 'Registrar'} movimentação de ${activeCategory.title.toLowerCase()}`}
-          eyebrow={activeCategory.title.toUpperCase()}
-          onClose={() => setMaterialModal(null)}
-        >
-          <section className="panel">
-            <SectionHeading eyebrow="MOVIMENTAÇÃO" title="Registrar no estoque" />
-            <form onSubmit={addMovement} className="form-grid">
-              <Field label="Material">
-                <select
-                  value={selectedMaterial}
-                  disabled={!!editingMovementId}
-                  onChange={(e) => {
-                    setSelectedMaterial(e.target.value)
-                  }}
-                  required
-                >
-                  <option value="">Selecione um material</option>
-                  {db.materials
-                    .filter((m) => m.kind === activeKind)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              {selected && (
-                <div className="inline-balance">
-                  <span>Saldo atual</span>
-                  <strong>
-                    {number(selectedBalance!.quantity, 3)} {selected.unit}
-                  </strong>
-                  <span>
-                    Custo médio: {money(selectedBalance!.average)}/{selected.unit}
-                  </span>
-                </div>
-              )}
-              <SegmentedControl
-                label="Tipo de movimentação"
-                value={materialTab}
-                onValueChange={setMaterialTab}
-                disabled={!!editingMovementId}
-                options={[
-                  { value: 'purchase', label: 'Entrada / compra' },
-                  { value: 'adjustment', label: 'Ajuste de saída' },
-                ]}
-              />
-              {materialTab === 'purchase' ? (
-                <>
-                  <div className="form-row">
-                    <Field label={`Quantidade${selected ? ` (${selected.unit})` : ''}`}>
-                      <DecimalInput
-                        min="0.000001"
-                        step="any"
-                        value={purchase.quantity}
-                        placeholder="Ex.: 1"
-                        onValueChange={(value) =>
-                          setPurchase({
-                            ...purchase,
-                            quantity: value ?? 0,
-                          })
-                        }
-                        required
-                      />
-                    </Field>
-                    <Field label={`Preço por ${selected?.unit || 'unidade'}`}>
-                      <DecimalInput
-                        min="0"
-                        step="any"
-                        value={purchase.unitCost}
-                        placeholder="Ex.: 100"
-                        onValueChange={(value) =>
-                          setPurchase({
-                            ...purchase,
-                            unitCost: value ?? 0,
-                          })
-                        }
-                        required
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Data da compra">
-                    <input
-                      type="date"
-                      value={purchase.date}
-                      onChange={(e) =>
-                        setPurchase({
-                          ...purchase,
-                          date: e.target.value,
-                        })
-                      }
-                      required
-                    />
-                  </Field>
-                  <Field label="Observação">
-                    <input
-                      value={purchase.note}
-                      onChange={(e) =>
-                        setPurchase({
-                          ...purchase,
-                          note: e.target.value,
-                        })
-                      }
-                      placeholder="Fornecedor, lote ou referência"
-                    />
-                  </Field>
-                </>
-              ) : (
-                <>
-                  <div className="form-row">
-                    <Field label={`Quantidade a retirar${selected ? ` (${selected.unit})` : ''}`}>
-                      <DecimalInput
-                        min="0.000001"
-                        max={selectedBalance?.quantity || 0}
-                        step="any"
-                        value={adjustment.quantity}
-                        placeholder="Ex.: 1"
-                        onValueChange={(value) =>
-                          setAdjustment({
-                            ...adjustment,
-                            quantity: value ?? 0,
-                          })
-                        }
-                        required
-                      />
-                    </Field>
-                    <Field label="Data">
-                      <input
-                        type="date"
-                        value={adjustment.date}
-                        onChange={(e) =>
-                          setAdjustment({
-                            ...adjustment,
-                            date: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Motivo do ajuste">
-                    <input
-                      value={adjustment.note}
-                      onChange={(e) =>
-                        setAdjustment({
-                          ...adjustment,
-                          note: e.target.value,
-                        })
-                      }
-                      placeholder="Ex.: perda ou correção de contagem"
-                      required
-                    />
-                  </Field>
-                </>
-              )}
-              <button className="button button-primary" type="submit">
-                {editingMovementId ? 'Salvar' : 'Registrar'}{' '}
-                {materialTab === 'purchase' ? 'entrada' : 'ajuste'} <Save aria-hidden="true" />
-              </button>
-            </form>
-          </section>
-        </Modal>
-      )}
+
       <SectionHeading eyebrow="INVENTÁRIO POR CATEGORIA" title="Seu inventário" />
       {categories.map((category) => {
-        const categoryMaterials = materialSummary.filter(
-          (item) => item.material.kind === category.kind,
-        )
+        const items = summaries.filter(({ material }) => material.kind === category.kind)
         return (
-          <section className="panel table-panel" aria-label={category.title} key={category.kind}>
+          <section className="panel table-panel" key={category.kind} aria-label={category.title}>
             <div className="flex items-center justify-between">
               <SectionHeading eyebrow="SALDOS ATUAIS" title={category.title} />
-              <div className="inventory-actions">
-                <span className="page-tag">{categoryMaterials.length} itens</span>
-                <button
-                  type="button"
-                  className="button button-outline"
-                  disabled={!categoryMaterials.length}
-                  onClick={() => openMovement(category.kind)}
-                >
-                  <ArrowUpDown aria-hidden="true" /> Movimentar {category.title.toLowerCase()}
-                </button>
-                <button
-                  type="button"
-                  className="button button-primary"
-                  onClick={() => openAddMaterial(category.kind)}
-                >
-                  <Plus aria-hidden="true" /> Adicionar {category.singular}
-                </button>
-              </div>
+              <button className="button button-primary" onClick={() => openNew(category.kind)}>
+                <Plus aria-hidden="true" /> Adicionar
+              </button>
             </div>
-
-            {categoryMaterials.length ? (
+            {items.length ? (
               <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Material</th>
-                      <th>Cor</th>
-                      <th>Tipo</th>
-                      <th>Saldo</th>
-                      <th>Custo médio</th>
-                      <th>Valor em estoque</th>
-                      <th>Status</th>
-                      <th>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {categoryMaterials.map(({ material, balance }) => (
-                      <tr key={material.id}>
-                        <td
-                          style={
-                            material.color
-                              ? {
-                                  boxShadow: `inset 4px 0 0 ${material.color}`,
-                                }
-                              : undefined
-                          }
-                        >
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Material</TableHead>
+                      <TableHead>Cor</TableHead>
+                      <TableHead>Saldo</TableHead>
+                      <TableHead>Custo médio</TableHead>
+                      <TableHead>Valor em estoque</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+
+                  <TableBody>
+                    {items.map(({ material, balance }) => (
+                      <TableRow key={material.id}>
+                        <TableCell accentColor={material.color} className="px-2!">
                           <strong>{material.name}</strong>
-                        </td>
-                        <td>
+                        </TableCell>
+
+                        <TableCell>
                           <MaterialColor color={material.color} />
-                        </td>
-                        <td>{material.kind}</td>
-                        <td>
+                        </TableCell>
+
+                        <TableCell>
                           {number(balance.quantity, 3)} {material.unit}
-                        </td>
-                        <td>
+                        </TableCell>
+
+                        <TableCell>
                           {money(balance.average)}/{material.unit}
-                        </td>
-                        <td>{money(balance.value)}</td>
-                        <td>
+                        </TableCell>
+
+                        <TableCell>{money(balance.value)}</TableCell>
+
+                        <TableCell>
                           <span
-                            className={`status ${material.minimum > 0 && balance.quantity < material.minimum ? 'warning' : 'good'}`}
+                            className={`status ${
+                              material.minimum > 0 && balance.quantity < material.minimum
+                                ? 'warning'
+                                : 'good'
+                            }`}
                           >
                             {material.minimum > 0 && balance.quantity < material.minimum
                               ? 'Abaixo do mínimo'
                               : 'Em dia'}
                           </span>
-                        </td>
-                        <td className="inventory-row-actions">
+                        </TableCell>
+
+                        <TableCell className="inventory-row-actions">
                           <IconAction
                             icon={ArrowUpDown}
                             tone="blue"
-                            label={`Movimentar ${material.name}`}
-                            onClick={() => openMovement(category.kind, material.id)}
+                            label={`Ajustar ${material.name}`}
+                            onClick={() => openAdjustment(material.id)}
                           />
+
                           <IconAction
                             icon={Pencil}
                             label={`Editar ${material.name}`}
-                            onClick={() => openEditMaterial(material)}
+                            onClick={() => openEdit(material)}
                           />
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             ) : (
               <Empty
                 title={`Nenhum item em ${category.title.toLowerCase()}`}
-                description={`Use Adicionar ${category.singular} para começar a controlar seus custos.`}
+                description="Cadastre o primeiro material desta categoria."
               />
             )}
           </section>
         )
       })}
+
       <section className="panel table-panel">
-        <SectionHeading eyebrow="HISTÓRICO DE MOVIMENTAÇÕES" title="Movimentações" />
+        <SectionHeading eyebrow="HISTÓRICO IMUTÁVEL" title="Movimentações" />
         {db.movements.length ? (
           <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Data</th>
-                  <th>Material</th>
-                  <th>Tipo</th>
-                  <th>Quantidade</th>
-                  <th>Custo unitário</th>
-                  <th>Observação</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...db.movements].reverse().map((m) => (
-                  <tr key={m.id}>
-                    <td>
-                      <span className="movement-date">
-                        {m.quantity < 0 ? (
-                          <ArrowDown size={16} className="negative" aria-label="Saída" />
-                        ) : (
-                          <ArrowUp size={16} className="positive" aria-label="Entrada" />
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Data</TableHead>
+                  <TableHead>Material</TableHead>
+                  <TableHead>Origem</TableHead>
+                  <TableHead>Quantidade</TableHead>
+                  <TableHead>Valor</TableHead>
+                  <TableHead>Observação</TableHead>
+                  <TableHead>Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...db.movements].reverse().map((movement) => {
+                  const material = db.materials.find((item) => item.id === movement.materialId)
+                  const canReverse =
+                    movement.sourceType === 'adjustment' &&
+                    !movement.reversesMovementId &&
+                    !adjustmentMovements.has(movement.id)
+                  return (
+                    <TableRow key={movement.id}>
+                      <TableCell>
+                        <span className="movement-date">
+                          {movement.quantityDelta < 0 ? (
+                            <ArrowDown size={16} className="negative" />
+                          ) : (
+                            <ArrowUp size={16} className="positive" />
+                          )}
+                          {new Date(`${movement.occurredAt}T12:00:00`).toLocaleDateString('pt-BR')}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <strong>{material?.name ?? 'Material removido'}</strong>
+                      </TableCell>
+                      <TableCell>
+                        {movementLabel[movement.type]}
+                        {!movement.affectsBalance ? ' (sem efeito)' : ''}
+                      </TableCell>
+                      <TableCell className={movement.quantityDelta < 0 ? 'negative' : 'positive'}>
+                        {movement.quantityDelta > 0 ? '+' : ''}
+                        {number(movement.quantityDelta, 3)}
+                      </TableCell>
+                      <TableCell>{money(movement.valueDelta)}</TableCell>
+                      <TableCell>{movement.note || '—'}</TableCell>
+                      <TableCell>
+                        {canReverse && (
+                          <IconAction
+                            icon={RotateCcw}
+                            tone="pink"
+                            label="Estornar ajuste"
+                            onClick={() => {
+                              setReversalId(movement.id)
+                              setReversal({ date: today(), note: '' })
+                            }}
+                          />
                         )}
-                        {new Date(`${m.date}T12:00:00`).toLocaleDateString('pt-BR')}
-                      </span>
-                    </td>
-                    <td>
-                      <strong>{db.materials.find((item) => item.id === m.materialId)?.name}</strong>
-                    </td>
-                    <td>{m.type === 'purchase' ? 'Entrada' : 'Ajuste'}</td>
-                    <td className={m.quantity < 0 ? 'negative' : 'positive'}>
-                      {m.quantity > 0 ? '+' : ''}
-                      {number(m.quantity, 3)}
-                    </td>
-                    <td>{money(m.unitCost)}</td>
-                    <td>{m.note || '—'}</td>
-                    <td className="inventory-row-actions">
-                      <IconAction
-                        icon={Pencil}
-                        label={`Editar movimentação de ${db.materials.find((item) => item.id === m.materialId)?.name || 'material'}`}
-                        onClick={() => openEditMovement(m)}
-                      />
-                      <IconAction
-                        icon={Trash2}
-                        tone="pink"
-                        label="Excluir movimentação"
-                        onClick={() => setDeleteMovementId(m.id)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
         ) : (
-          <div className="quiet-message">As compras e os ajustes aparecerão aqui.</div>
+          <div className="quiet-message">
+            <History size={18} /> As movimentações aparecerão aqui.
+          </div>
         )}
       </section>
-      {deleteMovementId && (
+
+      {materialModal && (
         <Modal
-          title="Excluir movimentação?"
-          eyebrow="CONFIRMAÇÃO"
-          onClose={() => setDeleteMovementId('')}
+          title={editingId ? 'Editar material' : 'Adicionar material'}
+          eyebrow="CADASTRO"
+          onClose={() => setMaterialModal(false)}
         >
-          <p className="modal-explanation">
-            Essa movimentação será removida. Se ela foi registrada após uma edição manual do saldo,
-            o inventário e o custo médio serão recalculados.
-          </p>
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={() => setDeleteMovementId('')}
-            >
-              <X aria-hidden="true" /> Cancelar
+          <form className="form-grid" onSubmit={saveMaterial}>
+            <Field label="Nome">
+              <input
+                value={materialDraft.name}
+                onChange={(event) =>
+                  setMaterialDraft({ ...materialDraft, name: event.target.value })
+                }
+                required
+              />
+            </Field>
+            <div className="form-row">
+              <Field label="Tipo">
+                <select
+                  value={materialDraft.kind}
+                  onChange={(event) => {
+                    const kind = event.target.value as MaterialKind
+                    setMaterialDraft({
+                      ...materialDraft,
+                      kind,
+                      unit: categories.find((item) => item.kind === kind)!.unit,
+                    })
+                  }}
+                >
+                  {categories.map((item) => (
+                    <option key={item.kind}>{item.kind}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Unidade">
+                <select
+                  value={materialDraft.unit}
+                  onChange={(event) =>
+                    setMaterialDraft({
+                      ...materialDraft,
+                      unit: event.target.value as Material['unit'],
+                    })
+                  }
+                  disabled={materialDraft.kind === 'Filamento'}
+                >
+                  <option value="kg">kg</option>
+                  <option value="un">un</option>
+                  <option value="ml">ml</option>
+                </select>
+              </Field>
+            </div>
+            <Field label="Estoque mínimo">
+              <DecimalInput
+                min="0"
+                step="any"
+                value={materialDraft.minimum}
+                onValueChange={(value) =>
+                  setMaterialDraft({ ...materialDraft, minimum: value ?? 0 })
+                }
+              />
+            </Field>
+            <MaterialColorInput
+              id="material-color"
+              value={materialDraft.color}
+              onChange={(color) => setMaterialDraft({ ...materialDraft, color })}
+            />
+            <button className="button button-primary" type="submit">
+              <Save aria-hidden="true" /> Salvar material
             </button>
-            <button type="button" className="button button-danger" onClick={deleteMovement}>
-              <Trash2 aria-hidden="true" /> Excluir movimentação
+          </form>
+        </Modal>
+      )}
+
+      {selected && (
+        <Modal
+          title={`Ajustar ${selected.name}`}
+          eyebrow="MOVIMENTAÇÃO"
+          onClose={() => setAdjustmentMaterialId('')}
+        >
+          <form className="form-grid" onSubmit={saveAdjustment}>
+            <SegmentedControl
+              label="Tipo de ajuste"
+              value={adjustment.direction}
+              onValueChange={(direction) => setAdjustment({ ...adjustment, direction })}
+              options={[
+                { value: 'out', label: 'Saída' },
+                { value: 'in', label: 'Entrada' },
+              ]}
+            />
+            <div className="form-row">
+              <Field label={`Quantidade (${selected.unit})`}>
+                <DecimalInput
+                  min="0.000001"
+                  step="any"
+                  value={adjustment.quantity}
+                  onValueChange={(value) => setAdjustment({ ...adjustment, quantity: value ?? 0 })}
+                  required
+                />
+              </Field>
+              {adjustment.direction === 'in' && (
+                <Field label={`Custo por ${selected.unit}`}>
+                  <DecimalInput
+                    min="0"
+                    step="any"
+                    value={adjustment.unitCost}
+                    onValueChange={(value) =>
+                      setAdjustment({ ...adjustment, unitCost: value ?? 0 })
+                    }
+                    required
+                  />
+                </Field>
+              )}
+              <Field label="Data">
+                <input
+                  type="date"
+                  value={adjustment.date}
+                  onChange={(event) => setAdjustment({ ...adjustment, date: event.target.value })}
+                  required
+                />
+              </Field>
+            </div>
+            <Field label="Justificativa">
+              <input
+                value={adjustment.note}
+                onChange={(event) => setAdjustment({ ...adjustment, note: event.target.value })}
+                required
+              />
+            </Field>
+            <button className="button button-primary" type="submit">
+              <Save aria-hidden="true" /> Registrar ajuste
             </button>
-          </div>
+          </form>
+        </Modal>
+      )}
+
+      {reversalId && (
+        <Modal
+          title="Estornar ajuste"
+          eyebrow="CORREÇÃO AUDITÁVEL"
+          onClose={() => setReversalId('')}
+        >
+          <form className="form-grid" onSubmit={saveReversal}>
+            <p className="modal-explanation">
+              O evento original será preservado e uma movimentação inversa será registrada.
+            </p>
+            <Field label="Data do estorno">
+              <input
+                type="date"
+                value={reversal.date}
+                onChange={(event) => setReversal({ ...reversal, date: event.target.value })}
+                required
+              />
+            </Field>
+            <Field label="Motivo">
+              <input
+                value={reversal.note}
+                onChange={(event) => setReversal({ ...reversal, note: event.target.value })}
+                required
+              />
+            </Field>
+            <button className="button button-danger" type="submit">
+              <RotateCcw aria-hidden="true" /> Confirmar estorno
+            </button>
+          </form>
         </Modal>
       )}
     </>

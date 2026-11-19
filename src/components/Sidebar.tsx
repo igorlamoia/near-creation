@@ -13,13 +13,14 @@ import {
 } from 'lucide-react'
 import logo from '../public/img/near_creation_3d.svg'
 
-export type SidebarPage = 'dashboard' | 'materials' | 'pricing' | 'products' | 'settings'
+export type SidebarPage =
+  'dashboard' | 'finance' | 'purchases' | 'materials' | 'pricing' | 'products' | 'settings'
 type Item = { id: SidebarPage; label: string; icon: LucideIcon; enabled: boolean }
 
 const items: Item[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
-  { id: 'dashboard', label: 'Financeiro', icon: Wallet, enabled: false },
-  { id: 'dashboard', label: 'Despesas e compras', icon: ReceiptText, enabled: false },
+  { id: 'finance', label: 'Financeiro', icon: Wallet, enabled: true },
+  { id: 'purchases', label: 'Despesas e compras', icon: ReceiptText, enabled: true },
   { id: 'materials', label: 'Materiais e insumos', icon: Boxes, enabled: true },
   { id: 'pricing', label: 'Precificação', icon: Calculator, enabled: true },
   { id: 'dashboard', label: 'Produção', icon: Factory, enabled: false },

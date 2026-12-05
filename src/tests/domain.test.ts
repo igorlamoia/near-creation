@@ -5,6 +5,7 @@ import {
   paidAmount,
   postMaterialAdjustment,
   postPurchase,
+  upsertMaterialWithPurchase,
   priceQuote,
   purchasePaymentStatus,
   recordPayment,
@@ -88,6 +89,99 @@ describe('ledger de materiais', () => {
 })
 
 describe('compras e pagamentos', () => {
+  it('cadastra material e primeira compra paga em uma única atualização', () => {
+    const initial = emptyDatabase()
+    initial.settings.expenseCategories = ['Filamentos']
+    const material = {
+      id: 'pla',
+      name: 'PLA',
+      kind: 'Filamento' as const,
+      unit: 'kg' as const,
+      minimum: 0,
+      color: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const next = upsertMaterialWithPurchase(initial, material, {
+      classification: 'variable',
+      category: 'Filamentos',
+      purchaseDate: '2026-01-01',
+      dueDate: '2026-01-01',
+      quantity: 2,
+      unitCost: 100,
+      payment: { date: '2026-01-01', method: 'Pix' },
+    })
+    expect(initial.materials).toHaveLength(0)
+    expect(initial.purchases).toHaveLength(0)
+    expect(next.materials).toEqual([material])
+    expect(materialBalance(material.id, next.movements)).toEqual({
+      quantity: 2,
+      value: 200,
+      average: 100,
+    })
+    expect(purchasePaymentStatus(next, next.purchases[0])).toBe('paid')
+  })
+
+  it('permite cadastrar material sem compra', () => {
+    const initial = emptyDatabase()
+    const material = {
+      id: 'pla',
+      name: 'PLA',
+      kind: 'Filamento' as const,
+      unit: 'kg' as const,
+      minimum: 0,
+      color: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const next = upsertMaterialWithPurchase(initial, material)
+    expect(next.materials).toEqual([material])
+    expect(next.purchases).toEqual([])
+    expect(next.movements).toEqual([])
+  })
+
+  it('registra compra posterior sem duplicar material e não salva parcialmente se a compra falhar', () => {
+    const initial = database()
+    const material = initial.materials[0]
+    const purchase = {
+      classification: 'variable' as const,
+      category: 'Filamentos',
+      purchaseDate: '2026-01-01',
+      dueDate: '2026-01-10',
+      quantity: 1,
+      unitCost: 80,
+    }
+    const next = upsertMaterialWithPurchase(initial, material, purchase)
+    expect(next.materials).toHaveLength(1)
+    expect(next.purchases).toHaveLength(1)
+    expect(materialBalance(material.id, next.movements).value).toBe(80)
+    expect(() =>
+      upsertMaterialWithPurchase(
+        initial,
+        { ...material, name: 'Alterado' },
+        { ...purchase, quantity: 0 },
+      ),
+    ).toThrow()
+    expect(initial.materials[0].name).toBe('PLA')
+    expect(initial.purchases).toHaveLength(0)
+  })
+
+  it('mantém despesa avulsa sem material e sem movimento de estoque', () => {
+    const initial = emptyDatabase()
+    initial.settings.expenseCategories = ['Internet']
+    const db = postPurchase(initial, {
+      kind: 'expense',
+      classification: 'fixed',
+      category: 'Internet',
+      description: 'Internet',
+      purchaseDate: '2026-01-01',
+      dueDate: '2026-01-10',
+      amount: 50,
+      lines: [{ materialId: 'pla', quantity: 2, unitCost: 100 }],
+    })
+    expect(db.purchases[0].lines).toEqual([])
+    expect(db.movements).toEqual([])
+    expect(expensesInPeriod(db, '2026-01-01', '2026-01-31')).toBe(50)
+  })
+
   it('aceita somente categorias financeiras cadastradas', () => {
     expect(() =>
       postPurchase(database(), {

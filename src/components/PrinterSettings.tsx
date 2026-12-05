@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
@@ -5,6 +6,11 @@ import { Pencil, Plus, Save } from 'lucide-react'
 import { type Database, type Printer, id, money } from '../lib/domain'
 import IconAction from './IconAction'
 import Modal from './Modal'
+import SectionHeading from './SectionHeading'
+import QuietMessage from './QuietMessage'
+import { Panel } from './ui/panel'
+import { Button } from './ui/button'
+import { fieldStyles } from './Field'
 
 type Draft = {
   id: string
@@ -65,9 +71,9 @@ function NumberField({
   error?: string
 }) {
   return (
-    <label className="field">
+    <label className={fieldStyles}>
       <span>{label}</span>
-      <input
+      <Input
         type="text"
         inputMode="decimal"
         value={value}
@@ -149,25 +155,28 @@ export default function PrinterSettings({
 
   return (
     <>
-      <div className="settings-grid">
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">EQUIPAMENTOS</span>
-              <h2>Impressoras 3D</h2>
-              <p>Cadastre quantas impressoras precisar. Cada uma terá seus próprios custos.</p>
-            </div>
-            <button type="button" className="button button-primary" onClick={openAddPrinter}>
-              <Plus aria-hidden="true" /> Adicionar
-            </button>
-          </div>
+      <div className="mb-[18px] grid grid-cols-2 gap-[18px] max-[900px]:grid-cols-1 [&>[data-slot=panel]]:min-h-full [&_[data-slot=section-heading]]:flex-wrap max-[620px]:[&_[data-slot=section-heading]]:flex-col max-[620px]:[&_[data-slot=section-heading]]:items-start">
+        <Panel>
+          <SectionHeading
+            eyebrow="EQUIPAMENTOS"
+            title="Impressoras 3D"
+            text="Cadastre quantas impressoras precisar. Cada uma terá seus próprios custos."
+            action={
+              <Button type="button" variant="gradient" size="app" onClick={openAddPrinter}>
+                <Plus aria-hidden="true" /> Adicionar
+              </Button>
+            }
+          />
           {db.settings.printers.length ? (
-            <div className="printer-list">
+            <div className="border-t border-border">
               {db.settings.printers.map((printer) => (
-                <div className="printer-row" key={printer.id}>
+                <div
+                  className="flex items-center justify-between gap-3 border-b border-border py-3"
+                  key={printer.id}
+                >
                   <div>
-                    <strong>{printer.name}</strong>
-                    <small>
+                    <strong className="block text-xs text-text-primary">{printer.name}</strong>
+                    <small className="mt-1 block text-[10px] text-text-secondary">
                       {money(
                         (printer.purchasePrice + printer.maintenanceLifetime) / printer.lifeHours,
                       )}
@@ -183,28 +192,28 @@ export default function PrinterSettings({
               ))}
             </div>
           ) : (
-            <p className="quiet-message">
+            <QuietMessage as="p">
               Nenhuma impressora cadastrada. Adicione uma para começar a precificar.
-            </p>
+            </QuietMessage>
           )}
-        </section>
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">CONSUMO</span>
-              <h2>Energia elétrica</h2>
-              <p>A tarifa é geral. O consumo por hora fica no cadastro de cada impressora.</p>
-            </div>
-            <IconAction icon={Pencil} label="Editar tarifa de energia" onClick={openEnergy} />
-          </div>
-          <div className="settings-value">
-            <span>Tarifa atual</span>
-            <strong>
+        </Panel>
+        <Panel>
+          <SectionHeading
+            eyebrow="CONSUMO"
+            title="Energia elétrica"
+            text="A tarifa é geral. O consumo por hora fica no cadastro de cada impressora."
+            action={
+              <IconAction icon={Pencil} label="Editar tarifa de energia" onClick={openEnergy} />
+            }
+          />
+          <div className="mt-4 flex flex-col gap-2 rounded-xl border border-border bg-elevated p-5">
+            <span className="text-xs text-text-secondary">Tarifa atual</span>
+            <strong className="text-2xl text-text-primary">
               {money(db.settings.energyTariff)}
-              <small> / kWh</small>
+              <small className="text-xs font-normal text-text-secondary"> / kWh</small>
             </strong>
           </div>
-        </section>
+        </Panel>
       </div>
       {activeModal === 'printer' && (
         <Modal
@@ -213,7 +222,7 @@ export default function PrinterSettings({
           onClose={() => setActiveModal(null)}
         >
           <form
-            className="form-grid"
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault()
               void printerForm.handleSubmit()
@@ -221,9 +230,9 @@ export default function PrinterSettings({
           >
             <printerForm.Field name="name">
               {(field) => (
-                <label className="field">
+                <label className={fieldStyles}>
                   <span>Nome da impressora</span>
-                  <input
+                  <Input
                     value={field.state.value}
                     placeholder="Ex.: Bambu Lab A1"
                     onChange={(event) => field.handleChange(event.target.value)}
@@ -234,7 +243,7 @@ export default function PrinterSettings({
                 </label>
               )}
             </printerForm.Field>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <printerForm.Field name="purchasePrice">
                 {(field) => (
                   <NumberField
@@ -262,7 +271,7 @@ export default function PrinterSettings({
                 )}
               </printerForm.Field>
             </div>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <printerForm.Field name="usedHours">
                 {(field) => (
                   <NumberField
@@ -303,21 +312,22 @@ export default function PrinterSettings({
                 />
               )}
             </printerForm.Field>
-            <div className="inline-balance">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-elevated px-[13px] py-[11px] text-[10px] text-text-secondary">
               <span>Custo estimado da impressora por hora</span>
-              <strong>{money(hourlyCost)}</strong>
+              <strong className="mr-auto text-[13px] text-text-primary">{money(hourlyCost)}</strong>
             </div>
-            <div className="modal-actions">
-              <button
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button
                 type="button"
-                className="button button-outline"
+                variant="appOutline"
+                size="app"
                 onClick={() => setActiveModal(null)}
               >
                 Cancelar
-              </button>
-              <button className="button button-primary" type="submit">
+              </Button>
+              <Button variant="gradient" size="app" type="submit">
                 <Save aria-hidden="true" /> Salvar impressora
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>
@@ -329,7 +339,7 @@ export default function PrinterSettings({
           onClose={() => setActiveModal(null)}
         >
           <form
-            className="form-grid"
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault()
               void energyForm.handleSubmit()
@@ -348,17 +358,18 @@ export default function PrinterSettings({
                 />
               )}
             </energyForm.Field>
-            <div className="modal-actions">
-              <button
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button
                 type="button"
-                className="button button-outline"
+                variant="appOutline"
+                size="app"
                 onClick={() => setActiveModal(null)}
               >
                 Cancelar
-              </button>
-              <button className="button button-primary" type="submit">
+              </Button>
+              <Button variant="gradient" size="app" type="submit">
                 <Save aria-hidden="true" /> Salvar tarifa
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

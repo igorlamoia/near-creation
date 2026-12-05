@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import './ElectricBorder.css';
+import { cn } from '@/lib/utils';
 
 export interface ElectricBorderProps {
   children?: ReactNode;
@@ -838,13 +838,13 @@ const ElectricBorder = ({
   return (
     <div
       ref={containerRef}
-      className={`electric-border${className ? ` ${className}` : ''}`}
+      className={cn('relative isolate', className)}
       style={{ borderRadius, ...style }}
     >
       {children}
       <canvas
         ref={canvasRef}
-        className="electric-border__canvas"
+        className="pointer-events-none absolute z-[1] block"
         style={{ top: -MARGIN, left: -MARGIN }}
         aria-hidden="true"
       />

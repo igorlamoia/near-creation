@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { Boxes, CalendarDays, CircleDollarSign, Clock3, TrendingDown } from 'lucide-react'
 import {
@@ -9,7 +10,13 @@ import {
   purchaseTotal,
 } from '../lib/domain'
 import Field from '../components/Field'
+import PageHeader from '../components/PageHeader'
+import StatCard, { StatGrid } from '../components/StatCard'
+import OverviewGrid from '../components/OverviewGrid'
+import QuietMessage from '../components/QuietMessage'
+import { Panel } from '../components/ui/panel'
 import SectionHeading from '../components/SectionHeading'
+import ResultLine from '../components/ResultLine'
 import { useAppStore } from '../store/useAppStore'
 
 const monthRange = () => {
@@ -49,88 +56,88 @@ export default function Finance() {
 
   return (
     <>
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">CAIXA, RESULTADO & PATRIMÔNIO</span>
-          <h1>Financeiro</h1>
-          <p>Acompanhe obrigações e despesas sem confundir compras com consumo.</p>
-        </div>
-        <div className="period-picker">
-          <CalendarDays size={18} aria-hidden="true" />
-          <Field label="De">
-            <input
-              type="date"
-              value={period.from}
-              onChange={(event) => setPeriod({ ...period, from: event.target.value })}
+      <PageHeader
+        eyebrow="CAIXA, RESULTADO & PATRIMÔNIO"
+        title="Financeiro"
+        description="Acompanhe obrigações e despesas sem confundir compras com consumo."
+        action={
+          <div className="flex items-end gap-3 rounded-xl border border-border bg-surface p-3 max-[620px]:w-full max-[620px]:flex-wrap">
+            <CalendarDays
+              size={18}
+              className="mb-3 shrink-0 text-brand-purple"
+              aria-hidden="true"
             />
-          </Field>
-          <Field label="Até">
-            <input
-              type="date"
-              value={period.to}
-              onChange={(event) => setPeriod({ ...period, to: event.target.value })}
-            />
-          </Field>
-        </div>
-      </div>
-      <div className="stat-grid">
-        <div className="stat-card">
-          <span className="stat-icon pink">
-            <TrendingDown />
-          </span>
-          <small>Pagamentos no período</small>
-          <strong>{money(payments)}</strong>
-          <span>Saída líquida de caixa</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-icon yellow">
-            <Clock3 />
-          </span>
-          <small>Obrigações pendentes</small>
-          <strong>{money(pending)}</strong>
-          <span>Independentemente do período</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-icon orange">
-            <CircleDollarSign />
-          </span>
-          <small>Despesas operacionais</small>
-          <strong>{money(expenses)}</strong>
-          <span>Por competência no período</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-icon teal">
-            <Boxes />
-          </span>
-          <small>Estoque de materiais</small>
-          <strong>{money(inventory)}</strong>
-          <span>Patrimônio atual pelo custo</span>
-        </div>
-      </div>
-      <div className="dashboard-bottom">
-        <section className="panel">
+            <Field label="De" className="min-w-36">
+              <Input
+                type="date"
+                value={period.from}
+                onChange={(event) => setPeriod({ ...period, from: event.target.value })}
+              />
+            </Field>
+            <Field label="Até" className="min-w-36">
+              <Input
+                type="date"
+                value={period.to}
+                onChange={(event) => setPeriod({ ...period, to: event.target.value })}
+              />
+            </Field>
+          </div>
+        }
+      />
+      <StatGrid>
+        <StatCard
+          icon={TrendingDown}
+          tone="pink"
+          label="Pagamentos no período"
+          value={money(payments)}
+          detail="Saída líquida de caixa"
+        />
+        <StatCard
+          icon={Clock3}
+          tone="purple"
+          label="Obrigações pendentes"
+          value={money(pending)}
+          detail="Independentemente do período"
+        />
+        <StatCard
+          icon={CircleDollarSign}
+          tone="blue"
+          label="Despesas operacionais"
+          value={money(expenses)}
+          detail="Por competência no período"
+        />
+        <StatCard
+          icon={Boxes}
+          tone="blue"
+          label="Estoque de materiais"
+          value={money(inventory)}
+          detail="Patrimônio atual pelo custo"
+        />
+      </StatGrid>
+      <OverviewGrid>
+        <Panel>
           <SectionHeading eyebrow="RESULTADO" title="O que já pode ser apurado" />
-          <div className="result-line">
+          <ResultLine>
             <span>Despesas operacionais</span>
             <strong>{money(expenses)}</strong>
-          </div>
-          <div className="result-line">
+          </ResultLine>
+          <ResultLine>
             <span>Investimentos separados</span>
             <strong>{money(investments)}</strong>
-          </div>
-          <p className="modal-explanation">
+          </ResultLine>
+          <p className="text-sm leading-6 text-text-secondary">
             Compras de materiais permanecem no estoque. Elas chegarão ao resultado somente pelo
             consumo na produção e pela venda dos produtos acabados.
           </p>
-        </section>
-        <section className="panel attention">
+        </Panel>
+        <Panel>
           <SectionHeading eyebrow="PRÓXIMA INTEGRAÇÃO" title="Receita e lucro" />
-          <div className="quiet-message">
+          <QuietMessage>
             Receitas, custo dos produtos vendidos e lucro operacional serão habilitados com Vendas.
             Até lá, o sistema evita mostrar um lucro incompleto como se fosse definitivo.
-          </div>
-        </section>
-      </div>
+          </QuietMessage>
+        </Panel>
+      </OverviewGrid>
     </>
   )
 }

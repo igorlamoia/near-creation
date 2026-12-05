@@ -12,7 +12,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <RouterProvider router={router} />
     </TooltipProvider>
     <GlowCursor
-      className="site-glow-cursor"
+      className="pointer-events-none fixed inset-0 z-[60] h-dvh w-full"
       color="#3868D9"
       secondaryColor="#8860D8"
       intensity={0.35}

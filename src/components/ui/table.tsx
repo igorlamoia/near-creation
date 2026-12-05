@@ -8,7 +8,7 @@ function Table({ className, ...props }: React.ComponentProps<'table'>) {
       <table
         data-slot="table"
         className={cn(
-          'w-full! border-separate! border-spacing-x-0! border-spacing-y-0.5! text-left! text-xs! whitespace-nowrap!',
+          'w-full border-separate border-spacing-x-0 border-spacing-y-0.5 text-left text-xs whitespace-nowrap',
           className,
         )}
         {...props}
@@ -27,7 +27,7 @@ function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
 
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
-    <tr data-slot="table-row" className={cn('group [&>td]:bg-elevated!', className)} {...props} />
+    <tr data-slot="table-row" className={cn('group [&>td]:bg-elevated', className)} {...props} />
   )
 }
 
@@ -36,7 +36,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'bg-[color-mix(in_srgb,var(--color-brand-purple)_10%,var(--color-elevated))]! px-4! py-4! text-left! font-bold! text-text-primary! first:rounded-l-sm last:rounded-r-sm',
+        'bg-[color-mix(in_srgb,var(--color-brand-purple)_10%,var(--color-elevated))] px-4 py-4 text-left font-bold text-text-primary first:rounded-l-sm last:rounded-r-sm',
         className,
       )}
       {...props}
@@ -55,7 +55,7 @@ function TableCell({ accentColor, className, children, ...props }: TableCellProp
     <td
       data-slot="table-cell"
       className={cn(
-        'border-0! px-4! py-2! text-text-secondary! first:rounded-l-sm last:rounded-r-sm [&_strong]:text-text-primary!',
+        'border-0 px-4 py-2 text-text-secondary first:rounded-l-sm last:rounded-r-sm [&_strong]:text-text-primary',
         hasAccent && 'relative overflow-hidden',
         className,
       )}

@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { useState, type FormEvent } from 'react'
 import { Pencil, Plus, Save, Tags, Trash2 } from 'lucide-react'
 import { type Channel, id, money, number } from '../lib/domain'
@@ -7,6 +8,10 @@ import IconAction from '../components/IconAction'
 import DecimalInput from '../components/DecimalInput'
 import Field from '../components/Field'
 import SectionHeading from '../components/SectionHeading'
+import PageHeader from '../components/PageHeader'
+import QuietMessage from '../components/QuietMessage'
+import { Panel } from '../components/ui/panel'
+import { Button } from '../components/ui/button'
 import { useAppStore } from '../store/useAppStore'
 
 export default function Settings() {
@@ -104,21 +109,19 @@ export default function Settings() {
   }
   return (
     <>
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">PREFERÊNCIAS</span>
-          <h1>Configurações</h1>
-          <p>Defina os custos que alimentam todas as suas precificações.</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="PREFERÊNCIAS"
+        title="Configurações"
+        description="Defina os custos que alimentam todas as suas precificações."
+      />
       <PrinterSettings db={db} commit={commit} flash={flash} />
-      <section className="panel categories-panel">
+      <Panel className="mt-5">
         <SectionHeading
           eyebrow="ORGANIZAÇÃO"
           title="Categorias"
           text="Mantenha produtos e lançamentos financeiros em catálogos separados."
         />
-        <div className="category-settings-grid">
+        <div className="grid grid-cols-2 gap-4 max-[620px]:grid-cols-1">
           {(
             [
               {
@@ -133,28 +136,32 @@ export default function Settings() {
               },
             ] as const
           ).map((group) => (
-            <div className="category-settings-card" key={group.kind}>
-              <div className="category-settings-heading">
-                <div>
-                  <Tags size={18} aria-hidden="true" />
+            <div className="rounded-xl border border-border bg-elevated p-4" key={group.kind}>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-text-primary">
+                  <Tags size={18} className="text-brand-purple" aria-hidden="true" />
                   <strong>{group.title}</strong>
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="button button-outline"
+                  variant="appOutline"
+                  size="app"
                   onClick={() => {
                     setCategoryName('')
                     setCategoryModal(group.kind)
                   }}
                 >
                   <Plus aria-hidden="true" /> Adicionar
-                </button>
+                </Button>
               </div>
               {group.items.length ? (
-                <div className="category-chip-list">
+                <div className="grid gap-2">
                   {group.items.map((category) => (
-                    <div className="category-chip" key={category}>
-                      <span>{category}</span>
+                    <div
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2"
+                      key={category}
+                    >
+                      <span className="truncate text-sm text-text-primary">{category}</span>
                       <IconAction
                         icon={Trash2}
                         tone="pink"
@@ -165,34 +172,37 @@ export default function Settings() {
                   ))}
                 </div>
               ) : (
-                <p className="quiet-message">Nenhuma categoria cadastrada.</p>
+                <QuietMessage as="p">Nenhuma categoria cadastrada.</QuietMessage>
               )}
             </div>
           ))}
         </div>
-      </section>
-      <section className="panel channels-panel">
+      </Panel>
+      <Panel className="mt-[26px] [&_[data-slot=section-heading]]:flex-wrap max-[620px]:[&_[data-slot=section-heading]]:flex-col max-[620px]:[&_[data-slot=section-heading]]:items-start">
         <SectionHeading
           eyebrow="VENDAS"
           title="Canais e taxas"
           text="A taxa fixa é aplicada por lote vendido; a percentual incide sobre o preço final."
           action={
-            <button type="button" className="button button-primary" onClick={openAddChannel}>
+            <Button type="button" variant="gradient" size="app" onClick={openAddChannel}>
               <Plus aria-hidden="true" /> Adicionar canal
-            </button>
+            </Button>
           }
         />
-        <div className="channel-list">
+        <div className="grid gap-0">
           {db.settings.channels.map((channel) => (
-            <div className="channel-row" key={channel.id}>
+            <div
+              className="flex items-center justify-between border-t border-border py-[15px]"
+              key={channel.id}
+            >
               <div>
-                <strong>{channel.name}</strong>
-                <small>
+                <strong className="block text-xs text-text-primary">{channel.name}</strong>
+                <small className="mt-1 block text-[10px] text-text-secondary">
                   Taxa fixa: {money(channel.fixedFee)} · Taxa percentual:{' '}
                   {number(channel.percentFee)}%
                 </small>
               </div>
-              <div className="settings-row-actions">
+              <div className="flex shrink-0 items-center gap-2">
                 <IconAction
                   icon={Pencil}
                   label={`Editar canal ${channel.name}`}
@@ -222,9 +232,9 @@ export default function Settings() {
             eyebrow="CANAIS DE VENDA"
             onClose={() => setChannelModalOpen(false)}
           >
-            <form className="form-grid" onSubmit={saveChannel}>
+            <form className="grid gap-4" onSubmit={saveChannel}>
               <Field label="Nome do canal">
-                <input
+                <Input
                   value={channelDraft.name}
                   onChange={(e) =>
                     setChannelDraft({
@@ -265,23 +275,24 @@ export default function Settings() {
                   }
                 />
               </Field>
-              <div className="modal-actions">
-                <button
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <Button
                   type="button"
-                  className="button button-outline"
+                  variant="appOutline"
+                  size="app"
                   onClick={() => setChannelModalOpen(false)}
                 >
                   Cancelar
-                </button>
-                <button className="button button-primary" type="submit">
+                </Button>
+                <Button variant="gradient" size="app" type="submit">
                   <Save aria-hidden="true" />{' '}
                   {editingChannelId ? 'Salvar alterações' : 'Cadastrar canal'}
-                </button>
+                </Button>
               </div>
             </form>
           </Modal>
         )}
-      </section>
+      </Panel>
       {categoryModal && (
         <Modal
           title={
@@ -292,9 +303,9 @@ export default function Settings() {
           eyebrow="CATEGORIAS"
           onClose={() => setCategoryModal(null)}
         >
-          <form className="form-grid" onSubmit={saveCategory}>
+          <form className="grid gap-4" onSubmit={saveCategory}>
             <Field label="Nome da categoria">
-              <input
+              <Input
                 value={categoryName}
                 onChange={(event) => setCategoryName(event.target.value)}
                 placeholder={categoryModal === 'product' ? 'Ex.: Chaveiros' : 'Ex.: Internet'}
@@ -302,17 +313,18 @@ export default function Settings() {
                 autoFocus
               />
             </Field>
-            <div className="modal-actions">
-              <button
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button
                 type="button"
-                className="button button-outline"
+                variant="appOutline"
+                size="app"
                 onClick={() => setCategoryModal(null)}
               >
                 Cancelar
-              </button>
-              <button type="submit" className="button button-primary">
+              </Button>
+              <Button type="submit" variant="gradient" size="app">
                 <Save aria-hidden="true" /> Cadastrar categoria
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

@@ -9,8 +9,8 @@ export default function ProductFilaments({
   filaments: FilamentLine[]
 }) {
   return (
-    <div className="product-filaments">
-      <strong>Filamentos da ficha</strong>
+    <div className="mb-1 py-0 [&>div]:flex [&>div]:justify-between [&>div]:gap-1 [&>div]:py-1 [&>div]:text-[10px] [&>div]:text-text-secondary [&>div>span:first-child]:min-w-0 [&>div>span:first-child]:truncate [&>div>span:last-child]:shrink-0">
+      <strong className="sr-only">Filamentos da ficha</strong>
       {filaments.map((line, index) => {
         const material = db.materials.find((item) => item.id === line.materialId)
         return (
@@ -18,7 +18,7 @@ export default function ProductFilaments({
             <span>
               {material?.name || 'Material não encontrado'}
               {material?.color && (
-                <span className="product-filament-color">
+                <span className="ml-2 text-text-secondary">
                   <MaterialColor color={material.color} />
                 </span>
               )}

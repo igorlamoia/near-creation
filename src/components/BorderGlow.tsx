@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useCallback, useEffect, type ReactNode } from 'react'
-import './BorderGlow.css'
+import { cn } from '@/lib/utils'
 
 interface BorderGlowProps {
   children?: ReactNode
@@ -196,10 +196,11 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
 
   useEffect(() => {
     if (!animated || !cardRef.current) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const card = cardRef.current
     const angleStart = 110
     const angleEnd = 465
-    card.classList.add('sweep-active')
+    card.dataset.sweep = 'true'
     card.style.setProperty('--cursor-angle', `${angleStart}deg`)
 
     const animations = [
@@ -238,39 +239,91 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
         start: 100,
         end: 0,
         onUpdate: (v) => card.style.setProperty('--edge-proximity', `${v}`),
-        onEnd: () => card.classList.remove('sweep-active'),
+        onEnd: () => delete card.dataset.sweep,
       }),
     ]
 
     return () => {
       animations.forEach((cancel) => cancel())
-      card.classList.remove('sweep-active')
+      delete card.dataset.sweep
     }
   }, [animated])
 
   const glowVars = buildGlowVars(glowColor, glowIntensity)
   const lightSurface = isLightColor(backgroundColor)
+  const borderMesh = [
+    'linear-gradient(var(--card-bg) 0 100%) padding-box',
+    'linear-gradient(transparent 0 100%) border-box',
+    ...GRADIENT_KEYS.map((key) => `var(${key}) border-box`),
+    'var(--gradient-base) border-box',
+  ].join(', ')
+  const fillMesh = [
+    ...GRADIENT_KEYS.map((key) => `var(${key}) padding-box`),
+    'var(--gradient-base) padding-box',
+  ].join(', ')
+  const edgeShadow = [
+    ...['', '-60', '-50', '-40', '-30', '-20', '-10'].map(
+      (key, index) =>
+        `inset 0 0 ${[0, 1, 3, 6, 15, 25, 50][index]}px ${index > 4 ? 2 : 0}px var(--glow-color${key})`,
+    ),
+    ...['-60', '-50', '-40', '-30', '-20', '-10'].map(
+      (key, index) =>
+        `0 0 ${[1, 3, 6, 15, 25, 50][index]}px ${index > 3 ? 2 : 0}px var(--glow-color${key})`,
+    ),
+  ].join(', ')
 
   return (
     <div
       ref={cardRef}
       onPointerMove={handlePointerMove}
-      className={`border-glow-card${lightSurface ? 'border-glow-card--light' : ''} ${className}`}
+      className={cn(
+        'group relative isolate grid overflow-visible rounded-[var(--border-radius)] border border-white/15 bg-[var(--card-bg)] [transform:translate3d(0,0,0.01px)] shadow-[0_1px_2px_rgb(0_0_0_/_10%),0_2px_4px_rgb(0_0_0_/_10%),0_4px_8px_rgb(0_0_0_/_10%),0_8px_16px_rgb(0_0_0_/_10%),0_16px_32px_rgb(0_0_0_/_10%),0_32px_64px_rgb(0_0_0_/_10%)]',
+        lightSurface &&
+          'border-[#18181b]/12 shadow-[0_1px_2px_rgb(24_24_27_/_4%),0_8px_24px_rgb(24_24_27_/_5%)]',
+        className,
+      )}
       style={
         {
           '--card-bg': backgroundColor,
+          '--edge-proximity': 0,
+          '--cursor-angle': '45deg',
           '--edge-sensitivity': edgeSensitivity,
+          '--color-sensitivity': `calc(${edgeSensitivity} + 20)`,
           '--border-radius': `${borderRadius}px`,
           '--glow-padding': `${glowRadius}px`,
           '--cone-spread': coneSpread,
           '--fill-opacity': fillOpacity,
+          '--border-mesh': borderMesh,
+          '--fill-mesh': fillMesh,
+          '--edge-shadow': edgeShadow,
           ...glowVars,
           ...buildGradientVars(colors),
         } as React.CSSProperties
       }
     >
-      <span className="edge-light" />
-      <div className="border-glow-inner">{children}</div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-transparent [background:var(--border-mesh)] [mask-image:conic-gradient(from_var(--cursor-angle)_at_center,black_calc(var(--cone-spread)*1%),transparent_calc((var(--cone-spread)+15)*1%),transparent_calc((100-var(--cone-spread)-15)*1%),black_calc((100-var(--cone-spread))*1%))] opacity-0 transition-opacity duration-[750ms] ease-in-out motion-reduce:transition-none group-hover:opacity-[calc((var(--edge-proximity)-var(--color-sensitivity))/(100-var(--color-sensitivity)))] group-hover:duration-[250ms] group-data-[sweep=true]:opacity-[calc((var(--edge-proximity)-var(--color-sensitivity))/(100-var(--color-sensitivity)))] group-data-[sweep=true]:duration-[250ms]"
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-transparent [background:var(--fill-mesh)] [mask-image:linear-gradient(to_bottom,black,black),radial-gradient(ellipse_at_50%_50%,black_40%,transparent_65%),radial-gradient(ellipse_at_66%_66%,black_5%,transparent_40%),radial-gradient(ellipse_at_33%_33%,black_5%,transparent_40%),radial-gradient(ellipse_at_66%_33%,black_5%,transparent_40%),radial-gradient(ellipse_at_33%_66%,black_5%,transparent_40%),conic-gradient(from_var(--cursor-angle)_at_center,transparent_5%,black_15%,black_85%,transparent_95%)] [mask-composite:subtract,add,add,add,add,add] mix-blend-soft-light opacity-0 transition-opacity duration-[750ms] ease-in-out motion-reduce:transition-none group-hover:opacity-[calc(var(--fill-opacity)*(var(--edge-proximity)-var(--color-sensitivity))/(100-var(--color-sensitivity)))] group-hover:duration-[250ms] group-data-[sweep=true]:opacity-[calc(var(--fill-opacity)*(var(--edge-proximity)-var(--color-sensitivity))/(100-var(--color-sensitivity)))] group-data-[sweep=true]:duration-[250ms]',
+          lightSurface && 'mix-blend-normal',
+        )}
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute z-[1] rounded-[inherit] [inset:calc(var(--glow-padding)*-1)] [mask-image:conic-gradient(from_var(--cursor-angle)_at_center,black_2.5%,transparent_10%,transparent_90%,black_97.5%)] mix-blend-plus-lighter opacity-0 transition-opacity duration-[750ms] ease-in-out motion-reduce:transition-none group-hover:opacity-[calc((var(--edge-proximity)-var(--edge-sensitivity))/(100-var(--edge-sensitivity)))] group-hover:duration-[250ms] group-data-[sweep=true]:opacity-[calc((var(--edge-proximity)-var(--edge-sensitivity))/(100-var(--edge-sensitivity)))] group-data-[sweep=true]:duration-[250ms]',
+          lightSurface && 'mix-blend-normal',
+        )}
+      >
+        <span className="absolute inset-[var(--glow-padding)] rounded-[inherit] shadow-[var(--edge-shadow)]" />
+      </span>
+      <div data-slot="border-glow-inner" className="relative z-[1] flex flex-col overflow-auto">
+        {children}
+      </div>
     </div>
   )
 }

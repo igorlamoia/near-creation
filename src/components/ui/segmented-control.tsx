@@ -15,7 +15,7 @@ export function SegmentedControl<T extends string>({
 }) {
   return (
     <RadioGroup
-      className="segmented"
+      className="flex gap-1 rounded-[9px] bg-elevated p-1"
       aria-label={label}
       orientation="horizontal"
       value={value}

@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { useState, type FormEvent } from 'react'
 import {
   ArrowDown,
@@ -6,19 +9,29 @@ import {
   History,
   Pencil,
   Plus,
+  ReceiptText,
   RotateCcw,
   Save,
+  ShoppingCart,
 } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
+import PageHeader from '../components/PageHeader'
+import QuietMessage from '../components/QuietMessage'
+import { Panel } from '../components/ui/panel'
+import { StatusBadge } from '../components/ui/status-badge'
+import { cn } from '@/lib/utils'
+import { Button } from '../components/ui/button'
 import {
   type Material,
   type MaterialKind,
   type MaterialMovement,
+  type ExpenseClassification,
   id,
   materialBalance,
   money,
   number,
   postMaterialAdjustment,
+  upsertMaterialWithPurchase,
   reverseMaterialAdjustment,
   today,
 } from '../lib/domain'
@@ -57,6 +70,19 @@ const movementLabel: Record<MaterialMovement['type'], string> = {
   legacy: 'Histórico legado',
 }
 
+const emptyPurchaseDraft = () => ({
+  quantity: 0,
+  unitCost: 0,
+  classification: 'variable' as ExpenseClassification,
+  category: '',
+  purchaseDate: today(),
+  dueDate: today(),
+  notes: '',
+  payNow: false,
+  paymentDate: today(),
+  paymentMethod: '',
+})
+
 export default function Materials() {
   const { db, commit, setNotice: flash } = useAppStore()
   const navigate = useNavigate()
@@ -69,6 +95,8 @@ export default function Materials() {
     minimum: 0,
     color: '',
   })
+  const [registerPurchase, setRegisterPurchase] = useState(false)
+  const [purchaseDraft, setPurchaseDraft] = useState(emptyPurchaseDraft)
   const [adjustmentMaterialId, setAdjustmentMaterialId] = useState('')
   const [adjustment, setAdjustment] = useState({
     direction: 'out' as 'in' | 'out',
@@ -88,6 +116,8 @@ export default function Materials() {
     const category = categories.find((item) => item.kind === kind)!
     setEditingId('')
     setMaterialDraft({ name: '', kind, unit: category.unit, minimum: 0, color: '' })
+    setRegisterPurchase(false)
+    setPurchaseDraft(emptyPurchaseDraft())
     setMaterialModal(true)
   }
 
@@ -100,7 +130,14 @@ export default function Materials() {
       minimum: material.minimum,
       color: material.color ?? '',
     })
+    setRegisterPurchase(false)
+    setPurchaseDraft(emptyPurchaseDraft())
     setMaterialModal(true)
+  }
+
+  function openPurchase(material: Material) {
+    openEdit(material)
+    setRegisterPurchase(true)
   }
 
   async function saveMaterial(event: FormEvent) {
@@ -129,13 +166,41 @@ export default function Materials() {
       color,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
     }
-    const materials = existing
-      ? db.materials.map((item) => (item.id === existing.id ? material : item))
-      : [...db.materials, material]
-    if (
-      await commit({ ...db, materials }, existing ? 'Material atualizado.' : 'Material cadastrado.')
-    )
-      setMaterialModal(false)
+    try {
+      const next = upsertMaterialWithPurchase(
+        db,
+        material,
+        registerPurchase
+          ? {
+              classification: purchaseDraft.classification,
+              category: purchaseDraft.category,
+              purchaseDate: purchaseDraft.purchaseDate,
+              dueDate: purchaseDraft.dueDate,
+              notes: purchaseDraft.notes,
+              quantity: purchaseDraft.quantity,
+              unitCost: purchaseDraft.unitCost,
+              payment: purchaseDraft.payNow
+                ? {
+                    date: purchaseDraft.paymentDate,
+                    method: purchaseDraft.paymentMethod,
+                  }
+                : undefined,
+            }
+          : undefined,
+      )
+      const message = registerPurchase
+        ? existing
+          ? 'Compra e estoque registrados.'
+          : 'Material, compra e estoque registrados.'
+        : existing
+          ? 'Material atualizado.'
+          : 'Material cadastrado.'
+      if (await commit(next, message)) setMaterialModal(false)
+    } catch (error) {
+      flash(
+        error instanceof Error ? error.message : 'Não foi possível salvar o material e a compra.',
+      )
+    }
   }
 
   function openAdjustment(materialId: string) {
@@ -175,33 +240,35 @@ export default function Materials() {
 
   return (
     <>
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">ESTOQUE DE INSUMOS</span>
-          <h1>Materiais e insumos</h1>
-          <p>Compras, ajustes e custos preservados em um histórico auditável.</p>
-        </div>
-        <button
-          className="button button-primary"
-          onClick={() => void navigate({ to: '/purchases' })}
-        >
-          <Plus aria-hidden="true" /> Registrar compra
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="ESTOQUE DE INSUMOS"
+        title="Materiais e insumos"
+        description="Compras, ajustes e custos preservados em um histórico auditável."
+        action={
+          <Button variant="gradient" size="app" onClick={() => void navigate({ to: '/purchases' })}>
+            <ReceiptText aria-hidden="true" /> Ver despesas e compras
+          </Button>
+        }
+      />
 
       <SectionHeading eyebrow="INVENTÁRIO POR CATEGORIA" title="Seu inventário" />
       {categories.map((category) => {
         const items = summaries.filter(({ material }) => material.kind === category.kind)
         return (
-          <section className="panel table-panel" key={category.kind} aria-label={category.title}>
+          <Panel
+            variant="table"
+            className="mt-[18px]"
+            key={category.kind}
+            aria-label={category.title}
+          >
             <div className="flex items-center justify-between">
               <SectionHeading eyebrow="SALDOS ATUAIS" title={category.title} />
-              <button className="button button-primary" onClick={() => openNew(category.kind)}>
+              <Button variant="gradient" size="app" onClick={() => openNew(category.kind)}>
                 <Plus aria-hidden="true" /> Adicionar
-              </button>
+              </Button>
             </div>
             {items.length ? (
-              <div className="table-wrap">
+              <div className="overflow-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -218,7 +285,7 @@ export default function Materials() {
                   <TableBody>
                     {items.map(({ material, balance }) => (
                       <TableRow key={material.id}>
-                        <TableCell accentColor={material.color} className="px-2!">
+                        <TableCell accentColor={material.color} className="px-2">
                           <strong>{material.name}</strong>
                         </TableCell>
 
@@ -237,20 +304,26 @@ export default function Materials() {
                         <TableCell>{money(balance.value)}</TableCell>
 
                         <TableCell>
-                          <span
-                            className={`status ${
+                          <StatusBadge
+                            tone={
                               material.minimum > 0 && balance.quantity < material.minimum
                                 ? 'warning'
                                 : 'good'
-                            }`}
+                            }
                           >
                             {material.minimum > 0 && balance.quantity < material.minimum
                               ? 'Abaixo do mínimo'
                               : 'Em dia'}
-                          </span>
+                          </StatusBadge>
                         </TableCell>
 
-                        <TableCell className="inventory-row-actions">
+                        <TableCell className="whitespace-nowrap [&_[data-slot=button]+[data-slot=button]]:ml-2">
+                          <IconAction
+                            icon={ShoppingCart}
+                            tone="blue"
+                            label={`Registrar compra de ${material.name}`}
+                            onClick={() => openPurchase(material)}
+                          />
                           <IconAction
                             icon={ArrowUpDown}
                             tone="blue"
@@ -275,14 +348,14 @@ export default function Materials() {
                 description="Cadastre o primeiro material desta categoria."
               />
             )}
-          </section>
+          </Panel>
         )
       })}
 
-      <section className="panel table-panel">
+      <Panel variant="table" className="mt-[18px]">
         <SectionHeading eyebrow="HISTÓRICO IMUTÁVEL" title="Movimentações" />
         {db.movements.length ? (
-          <div className="table-wrap">
+          <div className="overflow-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -305,11 +378,11 @@ export default function Materials() {
                   return (
                     <TableRow key={movement.id}>
                       <TableCell>
-                        <span className="movement-date">
+                        <span className="inline-flex items-center gap-2">
                           {movement.quantityDelta < 0 ? (
-                            <ArrowDown size={16} className="negative" />
+                            <ArrowDown size={16} className="text-brand-pink" />
                           ) : (
-                            <ArrowUp size={16} className="positive" />
+                            <ArrowUp size={16} className="text-brand-blue" />
                           )}
                           {new Date(`${movement.occurredAt}T12:00:00`).toLocaleDateString('pt-BR')}
                         </span>
@@ -321,7 +394,11 @@ export default function Materials() {
                         {movementLabel[movement.type]}
                         {!movement.affectsBalance ? ' (sem efeito)' : ''}
                       </TableCell>
-                      <TableCell className={movement.quantityDelta < 0 ? 'negative' : 'positive'}>
+                      <TableCell
+                        className={cn(
+                          movement.quantityDelta < 0 ? 'text-brand-pink' : 'text-brand-blue',
+                        )}
+                      >
                         {movement.quantityDelta > 0 ? '+' : ''}
                         {number(movement.quantityDelta, 3)}
                       </TableCell>
@@ -347,11 +424,11 @@ export default function Materials() {
             </Table>
           </div>
         ) : (
-          <div className="quiet-message">
+          <QuietMessage>
             <History size={18} /> As movimentações aparecerão aqui.
-          </div>
+          </QuietMessage>
         )}
-      </section>
+      </Panel>
 
       {materialModal && (
         <Modal
@@ -359,9 +436,9 @@ export default function Materials() {
           eyebrow="CADASTRO"
           onClose={() => setMaterialModal(false)}
         >
-          <form className="form-grid" onSubmit={saveMaterial}>
+          <form className="grid gap-4" onSubmit={saveMaterial}>
             <Field label="Nome">
-              <input
+              <Input
                 value={materialDraft.name}
                 onChange={(event) =>
                   setMaterialDraft({ ...materialDraft, name: event.target.value })
@@ -369,9 +446,9 @@ export default function Materials() {
                 required
               />
             </Field>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <Field label="Tipo">
-                <select
+                <Select
                   value={materialDraft.kind}
                   onChange={(event) => {
                     const kind = event.target.value as MaterialKind
@@ -385,10 +462,10 @@ export default function Materials() {
                   {categories.map((item) => (
                     <option key={item.kind}>{item.kind}</option>
                   ))}
-                </select>
+                </Select>
               </Field>
               <Field label="Unidade">
-                <select
+                <Select
                   value={materialDraft.unit}
                   onChange={(event) =>
                     setMaterialDraft({
@@ -401,7 +478,7 @@ export default function Materials() {
                   <option value="kg">kg</option>
                   <option value="un">un</option>
                   <option value="ml">ml</option>
-                </select>
+                </Select>
               </Field>
             </div>
             <Field label="Estoque mínimo">
@@ -419,9 +496,149 @@ export default function Materials() {
               value={materialDraft.color}
               onChange={(color) => setMaterialDraft({ ...materialDraft, color })}
             />
-            <button className="button button-primary" type="submit">
-              <Save aria-hidden="true" /> Salvar material
-            </button>
+            <label className="flex items-center gap-3 rounded-xl border border-border bg-elevated p-3 text-sm text-text-primary [&_input]:size-4 [&_input]:accent-brand-purple">
+              <input
+                type="checkbox"
+                checked={registerPurchase}
+                onChange={(event) => setRegisterPurchase(event.target.checked)}
+              />
+              Registrar compra agora
+            </label>
+            {registerPurchase && (
+              <div className="grid gap-4 rounded-xl border border-border p-4">
+                <p className="text-sm text-text-secondary">
+                  A compra registra a entrada no estoque e cria a obrigação financeira.
+                </p>
+                <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+                  <Field label={`Quantidade (${materialDraft.unit})`}>
+                    <DecimalInput
+                      min="0.000001"
+                      step="any"
+                      value={purchaseDraft.quantity}
+                      onValueChange={(value) =>
+                        setPurchaseDraft({ ...purchaseDraft, quantity: value ?? 0 })
+                      }
+                      required
+                    />
+                  </Field>
+                  <Field label={`Custo por ${materialDraft.unit}`}>
+                    <DecimalInput
+                      min="0.000001"
+                      step="any"
+                      value={purchaseDraft.unitCost}
+                      onValueChange={(value) =>
+                        setPurchaseDraft({ ...purchaseDraft, unitCost: value ?? 0 })
+                      }
+                      required
+                    />
+                  </Field>
+                </div>
+                <p className="text-sm font-medium text-text-primary">
+                  Total: {money(purchaseDraft.quantity * purchaseDraft.unitCost)}
+                </p>
+                <Field label="Classificação">
+                  <Select
+                    value={purchaseDraft.classification}
+                    onChange={(event) =>
+                      setPurchaseDraft({
+                        ...purchaseDraft,
+                        classification: event.target.value as ExpenseClassification,
+                      })
+                    }
+                  >
+                    <option value="variable">Custo variável</option>
+                    <option value="fixed">Custo fixo</option>
+                    <option value="investment">Investimento</option>
+                  </Select>
+                </Field>
+                <Field label="Categoria financeira">
+                  <Select
+                    value={purchaseDraft.category}
+                    onChange={(event) =>
+                      setPurchaseDraft({ ...purchaseDraft, category: event.target.value })
+                    }
+                    required
+                  >
+                    <option value="">Selecione uma categoria</option>
+                    {db.settings.expenseCategories.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </Select>
+                  {!db.settings.expenseCategories.length && (
+                    <small>Cadastre uma categoria financeira em Configurações.</small>
+                  )}
+                </Field>
+                <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+                  <Field label="Data da compra">
+                    <Input
+                      type="date"
+                      value={purchaseDraft.purchaseDate}
+                      onChange={(event) =>
+                        setPurchaseDraft({ ...purchaseDraft, purchaseDate: event.target.value })
+                      }
+                      required
+                    />
+                  </Field>
+                  <Field label="Vencimento">
+                    <Input
+                      type="date"
+                      value={purchaseDraft.dueDate}
+                      onChange={(event) =>
+                        setPurchaseDraft({ ...purchaseDraft, dueDate: event.target.value })
+                      }
+                      required
+                    />
+                  </Field>
+                </div>
+                <Field label="Observações">
+                  <Textarea
+                    value={purchaseDraft.notes}
+                    onChange={(event) =>
+                      setPurchaseDraft({ ...purchaseDraft, notes: event.target.value })
+                    }
+                  />
+                </Field>
+                <label className="flex items-center gap-3 text-sm text-text-primary [&_input]:size-4 [&_input]:accent-brand-purple">
+                  <input
+                    type="checkbox"
+                    checked={purchaseDraft.payNow}
+                    onChange={(event) =>
+                      setPurchaseDraft({ ...purchaseDraft, payNow: event.target.checked })
+                    }
+                  />
+                  Registrar pagamento integral agora
+                </label>
+                {purchaseDraft.payNow && (
+                  <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+                    <Field label="Data do pagamento">
+                      <Input
+                        type="date"
+                        value={purchaseDraft.paymentDate}
+                        onChange={(event) =>
+                          setPurchaseDraft({ ...purchaseDraft, paymentDate: event.target.value })
+                        }
+                        required
+                      />
+                    </Field>
+                    <Field label="Forma de pagamento">
+                      <Input
+                        value={purchaseDraft.paymentMethod}
+                        onChange={(event) =>
+                          setPurchaseDraft({ ...purchaseDraft, paymentMethod: event.target.value })
+                        }
+                        required
+                      />
+                    </Field>
+                  </div>
+                )}
+              </div>
+            )}
+            <Button variant="gradient" size="app" type="submit">
+              <Save aria-hidden="true" />{' '}
+              {registerPurchase ? 'Salvar material e compra' : 'Salvar material'}
+            </Button>
           </form>
         </Modal>
       )}
@@ -432,7 +649,7 @@ export default function Materials() {
           eyebrow="MOVIMENTAÇÃO"
           onClose={() => setAdjustmentMaterialId('')}
         >
-          <form className="form-grid" onSubmit={saveAdjustment}>
+          <form className="grid gap-4" onSubmit={saveAdjustment}>
             <SegmentedControl
               label="Tipo de ajuste"
               value={adjustment.direction}
@@ -442,7 +659,7 @@ export default function Materials() {
                 { value: 'in', label: 'Entrada' },
               ]}
             />
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <Field label={`Quantidade (${selected.unit})`}>
                 <DecimalInput
                   min="0.000001"
@@ -466,7 +683,7 @@ export default function Materials() {
                 </Field>
               )}
               <Field label="Data">
-                <input
+                <Input
                   type="date"
                   value={adjustment.date}
                   onChange={(event) => setAdjustment({ ...adjustment, date: event.target.value })}
@@ -475,15 +692,15 @@ export default function Materials() {
               </Field>
             </div>
             <Field label="Justificativa">
-              <input
+              <Input
                 value={adjustment.note}
                 onChange={(event) => setAdjustment({ ...adjustment, note: event.target.value })}
                 required
               />
             </Field>
-            <button className="button button-primary" type="submit">
+            <Button variant="gradient" size="app" type="submit">
               <Save aria-hidden="true" /> Registrar ajuste
-            </button>
+            </Button>
           </form>
         </Modal>
       )}
@@ -494,12 +711,12 @@ export default function Materials() {
           eyebrow="CORREÇÃO AUDITÁVEL"
           onClose={() => setReversalId('')}
         >
-          <form className="form-grid" onSubmit={saveReversal}>
-            <p className="modal-explanation">
+          <form className="grid gap-4" onSubmit={saveReversal}>
+            <p className="text-sm leading-6 text-text-secondary">
               O evento original será preservado e uma movimentação inversa será registrada.
             </p>
             <Field label="Data do estorno">
-              <input
+              <Input
                 type="date"
                 value={reversal.date}
                 onChange={(event) => setReversal({ ...reversal, date: event.target.value })}
@@ -507,15 +724,15 @@ export default function Materials() {
               />
             </Field>
             <Field label="Motivo">
-              <input
+              <Input
                 value={reversal.note}
                 onChange={(event) => setReversal({ ...reversal, note: event.target.value })}
                 required
               />
             </Field>
-            <button className="button button-danger" type="submit">
+            <Button variant="danger" size="app" type="submit">
               <RotateCcw aria-hidden="true" /> Confirmar estorno
-            </button>
+            </Button>
           </form>
         </Modal>
       )}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react'
+import { cn } from '@/lib/utils'
+import { inputStyles } from './ui/input'
 
 type DecimalInputProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -21,6 +23,7 @@ export default function DecimalInput({
   precision,
   onFocus,
   onBlur,
+  className,
   ...props
 }: DecimalInputProps) {
   const [draft, setDraft] = useState(() => displayValue(value))
@@ -34,6 +37,8 @@ export default function DecimalInput({
   return (
     <input
       {...props}
+      data-slot="input"
+      className={cn(inputStyles, className)}
       type="text"
       inputMode="decimal"
       value={draft}

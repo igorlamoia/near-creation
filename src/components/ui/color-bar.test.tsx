@@ -18,6 +18,6 @@ describe('ColorBar', () => {
     expect(markup).toContain('w-1')
     expect(markup).not.toContain('left-0')
     expect(markup).not.toContain('w-[3px]')
-    expect(markup).toContain('background-color:rgba(0,0,0,0.5)')
+    expect(markup).toContain('background-color:rgba(255,255,255,0.2)')
   })
 })

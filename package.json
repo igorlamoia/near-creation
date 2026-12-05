@@ -10,7 +10,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "check": "npm run lint && npm run format:check && npm run test && npm run build",
+    "check": "npm run check:styles && npm run lint && npm run format:check && npm run test && npm run build",
+    "check:styles": "node scripts/audit-styles.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -42,6 +43,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
+    "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.0",

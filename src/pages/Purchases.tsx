@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { useMemo, useState, type FormEvent } from 'react'
 import { CreditCard, Eye, Plus, RotateCcw, Save, X } from 'lucide-react'
 import {
@@ -17,6 +20,11 @@ import {
 } from '../lib/domain'
 import DecimalInput from '../components/DecimalInput'
 import Empty from '../components/Empty'
+import PageHeader from '../components/PageHeader'
+import StatCard, { StatGrid } from '../components/StatCard'
+import { Button } from '../components/ui/button'
+import { Panel } from '../components/ui/panel'
+import { StatusBadge } from '../components/ui/status-badge'
 import Field from '../components/Field'
 import IconAction from '../components/IconAction'
 import Modal from '../components/Modal'
@@ -103,9 +111,9 @@ export default function Purchases() {
       0,
     )
 
-  function openCreate() {
+  function openCreate(kind: PurchaseKind) {
     setDraft({
-      kind: 'materials',
+      kind,
       classification: 'variable',
       category: '',
       description: '',
@@ -113,7 +121,7 @@ export default function Purchases() {
       dueDate: today(),
       notes: '',
       amount: 0,
-      lines: [blankLine()],
+      lines: kind === 'materials' ? [blankLine()] : [],
       payNow: false,
       paymentDate: today(),
       paymentMethod: '',
@@ -212,55 +220,60 @@ export default function Purchases() {
 
   return (
     <>
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">OBRIGAÇÕES & AQUISIÇÕES</span>
-          <h1>Despesas e compras</h1>
-          <p>Registre estoque, competência e pagamentos sem dupla contagem.</p>
-        </div>
-        <button className="button button-primary" onClick={openCreate}>
-          <Plus aria-hidden="true" /> Novo lançamento
-        </button>
-      </div>
-      <div className="stat-grid">
-        <div className="stat-card">
-          <small>Obrigações pendentes</small>
-          <strong>{money(pending)}</strong>
-          <span>Saldo ainda não pago</span>
-        </div>
-        <div className="stat-card">
-          <small>Pagamentos líquidos</small>
-          <strong>{money(paid)}</strong>
-          <span>Saída acumulada de caixa</span>
-        </div>
-        <div className="stat-card">
-          <small>Compras de materiais</small>
-          <strong>{money(inventoryPurchases)}</strong>
-          <span>Valor adquirido para estoque</span>
-        </div>
-      </div>
-      <section className="panel table-panel">
+      <PageHeader
+        eyebrow="OBRIGAÇÕES & AQUISIÇÕES"
+        title="Despesas e compras"
+        description="Registre estoque, competência e pagamentos sem dupla contagem."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="app" onClick={() => openCreate('expense')}>
+              <Plus aria-hidden="true" /> Nova despesa
+            </Button>
+            <Button variant="gradient" size="app" onClick={() => openCreate('materials')}>
+              <Plus aria-hidden="true" /> Nova compra de materiais
+            </Button>
+          </div>
+        }
+      />
+      <StatGrid>
+        <StatCard
+          label="Obrigações pendentes"
+          value={money(pending)}
+          detail="Saldo ainda não pago"
+        />
+        <StatCard
+          label="Pagamentos líquidos"
+          value={money(paid)}
+          detail="Saída acumulada de caixa"
+        />
+        <StatCard
+          label="Compras de materiais"
+          value={money(inventoryPurchases)}
+          detail="Valor adquirido para estoque"
+        />
+      </StatGrid>
+      <Panel variant="table" className="mt-[18px]">
         <SectionHeading eyebrow="CONSULTA" title="Lançamentos" />
-        <div className="filters-grid">
+        <div className="mb-5 grid grid-cols-[minmax(180px,1.4fr)_repeat(4,minmax(120px,1fr))] gap-3 max-[980px]:min-[621px]:grid-cols-2 max-[620px]:grid-cols-1">
           <Field label="Buscar">
-            <input
+            <Input
               value={filters.search}
               onChange={(event) => setFilters({ ...filters, search: event.target.value })}
               placeholder="Descrição"
             />
           </Field>
           <Field label="Tipo">
-            <select
+            <Select
               value={filters.kind}
               onChange={(event) => setFilters({ ...filters, kind: event.target.value })}
             >
               <option value="all">Todos</option>
               <option value="materials">Compras</option>
               <option value="expense">Despesas</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Situação">
-            <select
+            <Select
               value={filters.status}
               onChange={(event) => setFilters({ ...filters, status: event.target.value })}
             >
@@ -268,17 +281,17 @@ export default function Purchases() {
               <option value="pending">Pendente</option>
               <option value="partial">Parcial</option>
               <option value="paid">Paga</option>
-            </select>
+            </Select>
           </Field>
           <Field label="De">
-            <input
+            <Input
               type="date"
               value={filters.from}
               onChange={(event) => setFilters({ ...filters, from: event.target.value })}
             />
           </Field>
           <Field label="Até">
-            <input
+            <Input
               type="date"
               value={filters.to}
               onChange={(event) => setFilters({ ...filters, to: event.target.value })}
@@ -286,8 +299,8 @@ export default function Purchases() {
           </Field>
         </div>
         {filtered.length ? (
-          <div className="table-wrap">
-            <table>
+          <div className="overflow-auto">
+            <table className="w-full border-collapse text-left text-[11px] whitespace-nowrap [&_th]:bg-elevated [&_th]:px-[15px] [&_th]:py-[13px] [&_th]:font-bold [&_th]:text-text-secondary [&_td]:border-b [&_td]:border-border [&_td]:px-[15px] [&_td]:py-4 [&_td]:text-text-secondary [&_td_strong]:text-[11px] [&_td_strong]:text-text-primary [&_tr:last-child_td]:border-b-0">
               <thead>
                 <tr>
                   <th>Compra</th>
@@ -310,18 +323,22 @@ export default function Purchases() {
                       </td>
                       <td>
                         <strong>{purchase.description}</strong>
-                        {reversed && <small className="table-subtitle">Estornado</small>}
+                        {reversed && (
+                          <small className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-brand-pink">
+                            Estornado
+                          </small>
+                        )}
                       </td>
                       <td>{purchase.kind === 'materials' ? 'Compra de materiais' : 'Despesa'}</td>
                       <td>
                         {classificationLabels[purchase.classification]}
-                        <small className="table-subtitle neutral">{purchase.category}</small>
+                        <small className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-text-secondary">
+                          {purchase.category}
+                        </small>
                       </td>
                       <td>{money(purchaseTotal(purchase))}</td>
                       <td>
-                        <span
-                          className={`status ${status === 'paid' && !reversed ? 'good' : 'warning'}`}
-                        >
+                        <StatusBadge tone={status === 'paid' && !reversed ? 'good' : 'warning'}>
                           {reversed
                             ? 'Estornada'
                             : status === 'paid'
@@ -329,9 +346,9 @@ export default function Purchases() {
                               : status === 'partial'
                                 ? 'Parcial'
                                 : 'Pendente'}
-                        </span>
+                        </StatusBadge>
                       </td>
-                      <td className="inventory-row-actions">
+                      <td className="whitespace-nowrap [&_[data-slot=button]+[data-slot=button]]:ml-2">
                         <IconAction
                           icon={Eye}
                           tone="blue"
@@ -358,33 +375,39 @@ export default function Purchases() {
             description="Registre uma compra ou despesa para iniciar o controle financeiro."
           />
         )}
-      </section>
+      </Panel>
 
       {createOpen && (
         <Modal
-          title="Novo lançamento"
-          eyebrow="DESPESA OU COMPRA"
+          title={draft.kind === 'materials' ? 'Nova compra de materiais' : 'Nova despesa'}
+          eyebrow="NOVO LANÇAMENTO"
           onClose={() => setCreateOpen(false)}
         >
-          <form className="form-grid" onSubmit={savePurchase}>
+          <form className="grid gap-4" onSubmit={savePurchase}>
             <SegmentedControl
               label="Tipo"
               value={draft.kind}
-              onValueChange={(kind) => setDraft({ ...draft, kind })}
+              onValueChange={(kind) =>
+                setDraft({
+                  ...draft,
+                  kind,
+                  lines: kind === 'materials' && !draft.lines.length ? [blankLine()] : draft.lines,
+                })
+              }
               options={[
                 { value: 'materials', label: 'Compra de materiais' },
                 { value: 'expense', label: 'Despesa' },
               ]}
             />
             <Field label="Descrição">
-              <input
+              <Input
                 value={draft.description}
                 onChange={(event) => setDraft({ ...draft, description: event.target.value })}
                 required
               />
             </Field>
             <Field label="Classificação">
-              <select
+              <Select
                 value={draft.classification}
                 onChange={(event) =>
                   setDraft({
@@ -396,10 +419,10 @@ export default function Purchases() {
                 <option value="variable">Custo variável</option>
                 <option value="fixed">Custo fixo</option>
                 <option value="investment">Investimento</option>
-              </select>
+              </Select>
             </Field>
             <Field label="Categoria">
-              <select
+              <Select
                 value={draft.category}
                 onChange={(event) => setDraft({ ...draft, category: event.target.value })}
                 required
@@ -410,14 +433,14 @@ export default function Purchases() {
                     {category}
                   </option>
                 ))}
-              </select>
+              </Select>
               {!db.settings.expenseCategories.length && (
                 <small>Cadastre uma categoria financeira em Configurações.</small>
               )}
             </Field>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <Field label="Data da compra">
-                <input
+                <Input
                   type="date"
                   value={draft.purchaseDate}
                   onChange={(event) => setDraft({ ...draft, purchaseDate: event.target.value })}
@@ -425,7 +448,7 @@ export default function Purchases() {
                 />
               </Field>
               <Field label="Vencimento">
-                <input
+                <Input
                   type="date"
                   value={draft.dueDate}
                   onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
@@ -435,19 +458,22 @@ export default function Purchases() {
             </div>
             {draft.kind === 'materials' ? (
               <>
-                <div className="subsection-title">
+                <div className="flex items-center justify-between border-t border-border pt-[17px] text-[11px] [&_strong]:text-text-primary">
                   <strong>Materiais</strong>
                   <button
                     type="button"
-                    className="text-button"
+                    className="inline-flex items-center gap-1 border-0 bg-transparent p-[5px] text-[11px] font-bold text-brand-purple hover:text-brand-pink hover:underline"
                     onClick={() => setDraft({ ...draft, lines: [...draft.lines, blankLine()] })}
                   >
                     <Plus size={16} /> Adicionar linha
                   </button>
                 </div>
                 {draft.lines.map((line) => (
-                  <div className="purchase-line" key={line.id}>
-                    <select
+                  <div
+                    className="grid grid-cols-[minmax(150px,1fr)_100px_120px_36px] items-center gap-2 max-[620px]:grid-cols-1"
+                    key={line.id}
+                  >
+                    <Select
                       aria-label="Material"
                       value={line.materialId}
                       onChange={(event) =>
@@ -467,7 +493,7 @@ export default function Purchases() {
                           {material.name} ({material.unit})
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <DecimalInput
                       aria-label="Quantidade"
                       min="0"
@@ -499,6 +525,7 @@ export default function Purchases() {
                       placeholder="R$/un."
                     />
                     <IconAction
+                      className="max-[620px]:justify-self-end"
                       icon={X}
                       tone="pink"
                       label="Remover linha"
@@ -524,12 +551,13 @@ export default function Purchases() {
               </Field>
             )}
             <Field label="Observações">
-              <textarea
+              <Textarea
+                className="min-h-24 w-full resize-y rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-text-primary outline-none placeholder:text-text-secondary/65 focus:border-brand-purple focus:ring-[3px] focus:ring-brand-purple/20"
                 value={draft.notes}
                 onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
               />
             </Field>
-            <label className="check-row">
+            <label className="flex items-center gap-3 rounded-xl border border-border bg-elevated p-3 text-sm text-text-primary [&_input]:size-4 [&_input]:accent-brand-purple">
               <input
                 type="checkbox"
                 checked={draft.payNow}
@@ -538,9 +566,9 @@ export default function Purchases() {
               Registrar pagamento integral agora
             </label>
             {draft.payNow && (
-              <div className="form-row">
+              <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
                 <Field label="Data do pagamento">
-                  <input
+                  <Input
                     type="date"
                     value={draft.paymentDate}
                     onChange={(event) => setDraft({ ...draft, paymentDate: event.target.value })}
@@ -548,7 +576,7 @@ export default function Purchases() {
                   />
                 </Field>
                 <Field label="Forma de pagamento">
-                  <input
+                  <Input
                     value={draft.paymentMethod}
                     onChange={(event) => setDraft({ ...draft, paymentMethod: event.target.value })}
                     required
@@ -556,17 +584,17 @@ export default function Purchases() {
                 </Field>
               </div>
             )}
-            <button className="button button-primary" type="submit">
+            <Button variant="gradient" size="app" type="submit">
               <Save aria-hidden="true" /> Confirmar lançamento
-            </button>
+            </Button>
           </form>
         </Modal>
       )}
 
       {paymentPurchase && (
         <Modal title="Registrar pagamento" eyebrow="CAIXA" onClose={() => setPaymentPurchaseId('')}>
-          <form className="form-grid" onSubmit={savePayment}>
-            <p className="modal-explanation">
+          <form className="grid gap-4" onSubmit={savePayment}>
+            <p className="text-sm leading-6 text-text-secondary">
               Saldo de {money(purchaseTotal(paymentPurchase) - paidAmount(db, paymentPurchase.id))}{' '}
               em {paymentPurchase.description}.
             </p>
@@ -579,9 +607,9 @@ export default function Purchases() {
                 required
               />
             </Field>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <Field label="Data">
-                <input
+                <Input
                   type="date"
                   value={paymentDraft.date}
                   onChange={(event) =>
@@ -591,7 +619,7 @@ export default function Purchases() {
                 />
               </Field>
               <Field label="Forma">
-                <input
+                <Input
                   value={paymentDraft.method}
                   onChange={(event) =>
                     setPaymentDraft({ ...paymentDraft, method: event.target.value })
@@ -601,14 +629,14 @@ export default function Purchases() {
               </Field>
             </div>
             <Field label="Observação">
-              <input
+              <Input
                 value={paymentDraft.note}
                 onChange={(event) => setPaymentDraft({ ...paymentDraft, note: event.target.value })}
               />
             </Field>
-            <button className="button button-primary" type="submit">
+            <Button variant="gradient" size="app" type="submit">
               <CreditCard aria-hidden="true" /> Registrar pagamento
-            </button>
+            </Button>
           </form>
         </Modal>
       )}
@@ -619,7 +647,7 @@ export default function Purchases() {
           eyebrow="DETALHE AUDITÁVEL"
           onClose={() => setDetailId('')}
         >
-          <div className="document-detail">
+          <div className="grid gap-3">
             <p>
               <strong>Total:</strong> {money(purchaseTotal(detail))}
             </p>
@@ -628,7 +656,10 @@ export default function Purchases() {
               {new Date(`${detail.dueDate}T12:00:00`).toLocaleDateString('pt-BR')}
             </p>
             {detail.lines.map((line) => (
-              <div className="detail-row" key={line.id}>
+              <div
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-border bg-elevated p-3 [&_span]:text-sm [&_span]:text-text-secondary"
+                key={line.id}
+              >
                 <span>
                   {db.materials.find((material) => material.id === line.materialId)?.name}
                 </span>
@@ -641,7 +672,10 @@ export default function Purchases() {
             {db.payments
               .filter((payment) => payment.purchaseId === detail.id && !payment.reversesPaymentId)
               .map((payment) => (
-                <div className="detail-row" key={payment.id}>
+                <div
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-border bg-elevated p-3 [&_span]:text-sm [&_span]:text-text-secondary"
+                  key={payment.id}
+                >
                   <span>
                     {new Date(`${payment.date}T12:00:00`).toLocaleDateString('pt-BR')} ·{' '}
                     {payment.method}
@@ -665,15 +699,16 @@ export default function Purchases() {
                 </div>
               ))}
             {!postedReversal(db, detail.id) && (
-              <button
-                className="button button-danger"
+              <Button
+                variant="danger"
+                size="app"
                 onClick={() => {
                   setReversalPurchaseId(detail.id)
                   setReversalDraft({ date: today(), note: '' })
                 }}
               >
                 <RotateCcw aria-hidden="true" /> Estornar lançamento
-              </button>
+              </Button>
             )}
           </div>
         </Modal>
@@ -685,12 +720,12 @@ export default function Purchases() {
           eyebrow="CORREÇÃO AUDITÁVEL"
           onClose={() => setReversalPurchaseId('')}
         >
-          <form className="form-grid" onSubmit={savePurchaseReversal}>
-            <p className="modal-explanation">
+          <form className="grid gap-4" onSubmit={savePurchaseReversal}>
+            <p className="text-sm leading-6 text-text-secondary">
               Pagamentos precisam estar estornados e o estoque deve comportar a saída.
             </p>
             <Field label="Data do estorno">
-              <input
+              <Input
                 type="date"
                 value={reversalDraft.date}
                 onChange={(event) =>
@@ -700,7 +735,7 @@ export default function Purchases() {
               />
             </Field>
             <Field label="Motivo">
-              <input
+              <Input
                 value={reversalDraft.note}
                 onChange={(event) =>
                   setReversalDraft({ ...reversalDraft, note: event.target.value })
@@ -708,9 +743,9 @@ export default function Purchases() {
                 required
               />
             </Field>
-            <button className="button button-danger" type="submit">
+            <Button variant="danger" size="app" type="submit">
               <RotateCcw aria-hidden="true" /> Confirmar estorno
-            </button>
+            </Button>
           </form>
         </Modal>
       )}
@@ -720,14 +755,14 @@ export default function Purchases() {
           eyebrow="CORREÇÃO DE CAIXA"
           onClose={() => setPaymentReversalId('')}
         >
-          <form className="form-grid" onSubmit={undoPayment}>
-            <p className="modal-explanation">
+          <form className="grid gap-4" onSubmit={undoPayment}>
+            <p className="text-sm leading-6 text-text-secondary">
               O pagamento original será preservado e uma movimentação inversa será registrada no
               caixa.
             </p>
-            <div className="form-row">
+            <div className="grid grid-cols-2 gap-[13px] max-[620px]:grid-cols-1">
               <Field label="Data do estorno">
-                <input
+                <Input
                   type="date"
                   value={paymentReversalDraft.date}
                   onChange={(event) =>
@@ -740,7 +775,7 @@ export default function Purchases() {
                 />
               </Field>
               <Field label="Forma">
-                <input
+                <Input
                   value={paymentReversalDraft.method}
                   onChange={(event) =>
                     setPaymentReversalDraft({
@@ -753,7 +788,7 @@ export default function Purchases() {
               </Field>
             </div>
             <Field label="Motivo">
-              <input
+              <Input
                 value={paymentReversalDraft.note}
                 onChange={(event) =>
                   setPaymentReversalDraft({
@@ -764,9 +799,9 @@ export default function Purchases() {
                 required
               />
             </Field>
-            <button className="button button-danger" type="submit">
+            <Button variant="danger" size="app" type="submit">
               <RotateCcw aria-hidden="true" /> Confirmar estorno
-            </button>
+            </Button>
           </form>
         </Modal>
       )}

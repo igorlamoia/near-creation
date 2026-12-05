@@ -232,7 +232,8 @@ export function postPurchase(db: Database, input: PurchaseInput, now = isoNow())
   if (!category) throw new Error('Selecione uma categoria financeira cadastrada.')
   if (!input.purchaseDate || !input.dueDate)
     throw new Error('Informe as datas da compra e do vencimento.')
-  const lines = (input.lines ?? []).map((line) => ({ ...line, id: id() }))
+  const lines =
+    input.kind === 'materials' ? (input.lines ?? []).map((line) => ({ ...line, id: id() })) : []
   if (input.kind === 'materials') {
     if (!lines.length) throw new Error('Adicione ao menos um material à compra.')
     for (const line of lines) {
@@ -283,6 +284,46 @@ export function postPurchase(db: Database, input: PurchaseInput, now = isoNow())
     purchases: [...db.purchases, purchase],
     movements: [...db.movements, ...movements],
   }
+}
+
+export type MaterialPurchaseInput = Omit<
+  PurchaseInput,
+  'kind' | 'lines' | 'amount' | 'description'
+> & {
+  quantity: number
+  unitCost: number
+  payment?: { date: string; method: string }
+}
+
+export function upsertMaterialWithPurchase(
+  db: Database,
+  material: Material,
+  purchase?: MaterialPurchaseInput,
+) {
+  const materials = db.materials.some((item) => item.id === material.id)
+    ? db.materials.map((item) => (item.id === material.id ? material : item))
+    : [...db.materials, material]
+  let next = { ...db, materials }
+  if (!purchase) return next
+  next = postPurchase(next, {
+    kind: 'materials',
+    classification: purchase.classification,
+    category: purchase.category,
+    description: `Compra de ${material.name}`,
+    purchaseDate: purchase.purchaseDate,
+    dueDate: purchase.dueDate,
+    notes: purchase.notes,
+    lines: [{ materialId: material.id, quantity: purchase.quantity, unitCost: purchase.unitCost }],
+  })
+  if (purchase.payment) {
+    const posted = next.purchases.at(-1)!
+    next = recordPayment(next, posted.id, {
+      amount: purchaseTotal(posted),
+      date: purchase.payment.date,
+      method: purchase.payment.method,
+    })
+  }
+  return next
 }
 
 export type AdjustmentInput = {

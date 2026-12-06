@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { and, eq, gt } from 'drizzle-orm'
 import { database } from '@/server/db/connection'
 import { sessions, users } from '@/server/db/schema'
+import { secureSessionCookie } from '@/server/auth/cookie-policy'
 
 const COOKIE = 'near_session'
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
@@ -28,7 +29,13 @@ export async function createSession(userId: string) {
   const token = randomBytes(32).toString('base64url')
   const maxAge = sessionSeconds()
   await database().insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + maxAge * 1000).toISOString() })
-  ;(await cookies()).set(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge })
+  ;(await cookies()).set(COOKIE, token, {
+    httpOnly: true,
+    secure: secureSessionCookie(process.env.SESSION_COOKIE_SECURE, process.env.NODE_ENV),
+    sameSite: 'lax',
+    path: '/',
+    maxAge,
+  })
 }
 
 export async function revokeSession() {

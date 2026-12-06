@@ -8,6 +8,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-near_creation} -d ${POSTGRES_DB:-near_creation}"]
       interval: 10s
@@ -15,6 +17,7 @@ services:
       retries: 10
 
   migrate:
+    image: ${MIGRATE_IMAGE:-near-creation-migrate:local}
     build:
       context: .
       target: migrate
@@ -26,6 +29,7 @@ services:
     restart: "no"
 
   app:
+    image: ${APP_IMAGE:-near-creation-app:local}
     build:
       context: .
       target: runner
@@ -33,9 +37,10 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
       STORAGE_ROOT: /app/storage
     ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
     volumes:
       - storage_data:/app/storage
     depends_on:

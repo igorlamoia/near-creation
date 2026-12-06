@@ -3,10 +3,10 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { eq } from 'drizzle-orm'
 import { database } from '@/server/db/connection'
-import { companies, channels, settings, users } from '@/server/db/schema'
+import { companies, channels, expenseCategories, productCategories, settings, users } from '@/server/db/schema'
 import { executeCompanyCommand, readCompanySnapshot } from '@/server/services/commands'
 import { materialBalance } from '@/lib/domain'
-import { verifyPassword } from '@/server/auth/password'
+import { hashPassword, verifyPassword } from '@/server/auth/password'
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('comandos por empresa no PostgreSQL', () => {
   beforeAll(() => {
@@ -41,6 +41,50 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('comandos por empresa no Postgre
     expect(seeded).toHaveLength(1)
     expect(seeded[0].company).toBe('Near Creation')
     expect(await verifyPassword(env.DEV_ADMIN_PASSWORD, seeded[0].passwordHash)).toBe(true)
+  })
+
+  it('provisiona os mesmos dados iniciais em produção sem duplicar na repetição', async () => {
+    const run = promisify(execFile)
+    const companyName = `Produção ${crypto.randomUUID()}`
+    const login = `admin-${crypto.randomUUID()}@near.local`
+    const env = {
+      ...process.env,
+      PROVISION_COMPANY: companyName,
+      PROVISION_LOGIN: login,
+      PROVISION_PASSWORD: 'senha-producao-teste-123',
+    }
+    await run(process.execPath, ['scripts/provision-admin.mjs'], { env })
+    const repeated = await run(process.execPath, ['scripts/provision-admin.mjs'], { env })
+    expect(repeated.stdout).toContain('Dados iniciais confirmados')
+
+    const [account] = await database().select({ companyId: companies.id, companyName: companies.name, passwordHash: users.passwordHash })
+      .from(users).innerJoin(companies, eq(users.companyId, companies.id))
+      .where(eq(users.loginKey, login.toLowerCase()))
+    expect(account.companyName).toBe(companyName)
+    expect(await verifyPassword(env.PROVISION_PASSWORD, account.passwordHash)).toBe(true)
+    expect(await database().select().from(settings).where(eq(settings.companyId, account.companyId))).toHaveLength(1)
+    expect(await database().select().from(channels).where(eq(channels.companyId, account.companyId))).toMatchObject([{ id: 'direct' }])
+    expect(await database().select().from(productCategories).where(eq(productCategories.companyId, account.companyId))).toHaveLength(10)
+    expect(await database().select().from(expenseCategories).where(eq(expenseCategories.companyId, account.companyId))).toHaveLength(15)
+  })
+
+  it('completa categorias de um administrador já provisionado sem alterar sua senha', async () => {
+    const companyId = await company()
+    const [existingCompany] = await database().select({ name: companies.name }).from(companies).where(eq(companies.id, companyId))
+    const login = `old-admin-${crypto.randomUUID()}@near.local`
+    const passwordHash = await hashPassword('senha-antiga-segura-123')
+    await database().insert(users).values({ companyId, login, loginKey: login.toLowerCase(), passwordHash })
+    const env = {
+      ...process.env,
+      PROVISION_COMPANY: existingCompany.name,
+      PROVISION_LOGIN: login,
+      PROVISION_PASSWORD: 'nova-senha-que-nao-deve-substituir',
+    }
+    await promisify(execFile)(process.execPath, ['scripts/provision-admin.mjs'], { env })
+    const [account] = await database().select({ passwordHash: users.passwordHash }).from(users).where(eq(users.loginKey, login.toLowerCase()))
+    expect(account.passwordHash).toBe(passwordHash)
+    expect(await database().select().from(productCategories).where(eq(productCategories.companyId, companyId))).toHaveLength(10)
+    expect(await database().select().from(expenseCategories).where(eq(expenseCategories.companyId, companyId))).toHaveLength(15)
   })
 
   it('isola empresas e reconhece tentativas repetidas antes da revisão', async () => {

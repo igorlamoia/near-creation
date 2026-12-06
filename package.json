@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed:local": "node scripts/seed-local.mjs",
+    "db:seed:production": "node scripts/provision-admin.mjs",
     "admin:provision": "node scripts/provision-admin.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

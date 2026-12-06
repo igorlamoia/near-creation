@@ -1,3 +1,5 @@
+export class DomainError extends Error {}
+
 export type Unit = 'kg' | 'un' | 'ml'
 export type MaterialKind = 'Filamento' | 'Acessório' | 'Embalagem' | 'Outro'
 export type Material = {
@@ -101,6 +103,9 @@ export type Quote = {
   batchPrice: number
   unitPrice: number
   profit: number
+  percentageFee?: number
+  totalFees?: number
+  effectiveMargin?: number | null
   sourceCosts: { materialId: string; unitCost: number }[]
   assumptions: {
     printerName: string
@@ -228,22 +233,22 @@ export function postPurchase(db: Database, input: PurchaseInput, now = isoNow())
   const category = db.settings.expenseCategories.find(
     (item) => item.toLocaleLowerCase('pt-BR') === requestedCategory.toLocaleLowerCase('pt-BR'),
   )
-  if (!description) throw new Error('Informe a descrição.')
-  if (!category) throw new Error('Selecione uma categoria financeira cadastrada.')
+  if (!description) throw new DomainError('Informe a descrição.')
+  if (!category) throw new DomainError('Selecione uma categoria financeira cadastrada.')
   if (!input.purchaseDate || !input.dueDate)
-    throw new Error('Informe as datas da compra e do vencimento.')
+    throw new DomainError('Informe as datas da compra e do vencimento.')
   const lines =
     input.kind === 'materials' ? (input.lines ?? []).map((line) => ({ ...line, id: id() })) : []
   if (input.kind === 'materials') {
-    if (!lines.length) throw new Error('Adicione ao menos um material à compra.')
+    if (!lines.length) throw new DomainError('Adicione ao menos um material à compra.')
     for (const line of lines) {
       if (!db.materials.some((material) => material.id === line.materialId))
-        throw new Error('Selecione materiais cadastrados.')
+        throw new DomainError('Selecione materiais cadastrados.')
       if (!validPositive(line.quantity) || !validPositive(line.unitCost))
-        throw new Error('Informe quantidades e custos positivos.')
+        throw new DomainError('Informe quantidades e custos positivos.')
     }
   } else if (!validPositive(input.amount ?? 0)) {
-    throw new Error('Informe um valor positivo para a despesa.')
+    throw new DomainError('Informe um valor positivo para a despesa.')
   }
   const purchase: Purchase = {
     id: id(),
@@ -337,12 +342,12 @@ export type AdjustmentInput = {
 
 export function postMaterialAdjustment(db: Database, input: AdjustmentInput, now = isoNow()) {
   const material = db.materials.find((item) => item.id === input.materialId)
-  if (!material) throw new Error('Selecione um material.')
+  if (!material) throw new DomainError('Selecione um material.')
   if (!validPositive(input.quantity) || !input.date || !input.note.trim())
-    throw new Error('Informe quantidade, data e justificativa válidas.')
+    throw new DomainError('Informe quantidade, data e justificativa válidas.')
   const balance = materialBalance(material.id, db.movements)
   if (input.direction === 'out' && input.quantity > balance.quantity + 1e-9)
-    throw new Error('O ajuste deixaria o estoque negativo.')
+    throw new DomainError('O ajuste deixaria o estoque negativo.')
   const unitCost =
     input.direction === 'out'
       ? balance.average
@@ -350,7 +355,7 @@ export function postMaterialAdjustment(db: Database, input: AdjustmentInput, now
         ? balance.average
         : input.unitCost
   if (!Number.isFinite(unitCost) || unitCost < 0)
-    throw new Error('Informe um custo unitário válido.')
+    throw new DomainError('Informe um custo unitário válido.')
   const sign = input.direction === 'in' ? 1 : -1
   const movement: MaterialMovement = {
     id: id(),
@@ -378,15 +383,15 @@ export function reverseMaterialAdjustment(
   now = isoNow(),
 ) {
   const original = db.movements.find((movement) => movement.id === movementId)
-  if (!original || original.sourceType !== 'adjustment' || !original.affectsBalance)
-    throw new Error('Apenas ajustes confirmados podem ser estornados por esta ação.')
+  if (!original || original.sourceType !== 'adjustment' || original.type === 'reversal' || !original.affectsBalance)
+    throw new DomainError('Apenas ajustes confirmados podem ser estornados por esta ação.')
   if (db.movements.some((movement) => movement.reversesMovementId === original.id))
-    throw new Error('Este ajuste já foi estornado.')
-  if (!date || !note.trim()) throw new Error('Informe a data e o motivo do estorno.')
+    throw new DomainError('Este ajuste já foi estornado.')
+  if (!date || !note.trim()) throw new DomainError('Informe a data e o motivo do estorno.')
   if (original.quantityDelta > 0) {
     const balance = materialBalance(original.materialId, db.movements)
     if (balance.quantity + 1e-9 < original.quantityDelta)
-      throw new Error('O estoque atual não permite estornar esta entrada.')
+      throw new DomainError('O estoque atual não permite estornar esta entrada.')
   }
   const reversal: MaterialMovement = {
     ...original,
@@ -413,11 +418,11 @@ export function recordPayment(
 ) {
   const purchase = db.purchases.find((item) => item.id === purchaseId && item.state === 'posted')
   if (!purchase || purchase.reversalOfId || postedReversal(db, purchase.id))
-    throw new Error('Selecione um lançamento ativo.')
+    throw new DomainError('Selecione um lançamento ativo.')
   const remaining = purchaseTotal(purchase) - paidAmount(db, purchase.id)
   if (!validPositive(input.amount) || input.amount > remaining + 1e-9)
-    throw new Error('O pagamento deve ser positivo e não pode exceder o saldo.')
-  if (!input.date || !input.method.trim()) throw new Error('Informe data e forma de pagamento.')
+    throw new DomainError('O pagamento deve ser positivo e não pode exceder o saldo.')
+  if (!input.date || !input.method.trim()) throw new DomainError('Informe data e forma de pagamento.')
   const payment: Payment = {
     id: id(),
     purchaseId,
@@ -440,9 +445,9 @@ export function reversePayment(
   const original = db.payments.find(
     (payment) => payment.id === paymentId && !payment.reversesPaymentId,
   )
-  if (!original) throw new Error('Pagamento não encontrado.')
-  if (paymentIsReversed(db, original.id)) throw new Error('Este pagamento já foi estornado.')
-  if (!input.date || !input.method.trim()) throw new Error('Informe data e forma do estorno.')
+  if (!original) throw new DomainError('Pagamento não encontrado.')
+  if (paymentIsReversed(db, original.id)) throw new DomainError('Este pagamento já foi estornado.')
+  if (!input.date || !input.method.trim()) throw new DomainError('Informe data e forma do estorno.')
   const reversal: Payment = {
     id: id(),
     purchaseId: original.purchaseId,
@@ -467,14 +472,17 @@ export function reversePurchase(
     (purchase) =>
       purchase.id === purchaseId && purchase.state === 'posted' && !purchase.reversalOfId,
   )
-  if (!original) throw new Error('Lançamento não encontrado.')
-  if (postedReversal(db, original.id)) throw new Error('Este lançamento já foi estornado.')
+  if (!original) throw new DomainError('Lançamento não encontrado.')
+  if (postedReversal(db, original.id)) throw new DomainError('Este lançamento já foi estornado.')
   if (paidAmount(db, original.id) > 1e-9)
-    throw new Error('Estorne os pagamentos antes de estornar o lançamento.')
-  if (!date || !note.trim()) throw new Error('Informe a data e o motivo do estorno.')
-  for (const line of original.lines) {
-    if (materialBalance(line.materialId, db.movements).quantity + 1e-9 < line.quantity)
-      throw new Error('O estoque atual não permite estornar esta compra.')
+    throw new DomainError('Estorne os pagamentos antes de estornar o lançamento.')
+  if (!date || !note.trim()) throw new DomainError('Informe a data e o motivo do estorno.')
+  const required = new Map<string, number>()
+  for (const line of original.lines)
+    required.set(line.materialId, (required.get(line.materialId) ?? 0) + line.quantity)
+  for (const [materialId, quantity] of required) {
+    if (materialBalance(materialId, db.movements).quantity + 1e-9 < quantity)
+      throw new DomainError('O estoque atual não permite estornar esta compra.')
   }
   const reversal: Purchase = {
     ...original,
@@ -532,28 +540,28 @@ export function priceQuote(sheet: Sheet, db: Database) {
   const batch = sheet.batch
   const margin = sheet.margin
   if (batch === null || !Number.isInteger(batch) || batch < 1)
-    throw new Error('Informe um lote com pelo menos 1 unidade.')
+    throw new DomainError('Informe um lote com pelo menos 1 unidade.')
   const manualPrice = sheet.salePrice != null
   if (!manualPrice && (margin === null || !Number.isFinite(margin) || margin < 0))
-    throw new Error('Informe uma margem válida a partir de 0%.')
+    throw new DomainError('Informe uma margem válida a partir de 0%.')
   if (!manualPrice && sheet.mode === 'sale' && margin! >= 100)
-    throw new Error('A margem sobre venda deve ser menor que 100%.')
+    throw new DomainError('A margem sobre venda deve ser menor que 100%.')
   if (manualPrice && (!Number.isFinite(sheet.salePrice) || sheet.salePrice! <= 0))
-    throw new Error('Informe um preço de venda maior que zero.')
+    throw new DomainError('Informe um preço de venda maior que zero.')
   if (sheet.printHours < 0 || sheet.labor < 0)
-    throw new Error('Os custos e quantidades não podem ser negativos.')
-  if (!sheet.filaments.length) throw new Error('Adicione ao menos um filamento à ficha técnica.')
+    throw new DomainError('Os custos e quantidades não podem ser negativos.')
+  if (!sheet.filaments.length) throw new DomainError('Adicione ao menos um filamento à ficha técnica.')
   const printer = db.settings.printers.find((p) => p.id === sheet.printerId)
-  if (!printer) throw new Error('Selecione uma impressora cadastrada.')
+  if (!printer) throw new DomainError('Selecione uma impressora cadastrada.')
   if (
     printer.lifeHours <= 0 ||
     [printer.purchasePrice, printer.usedHours, printer.maintenanceLifetime, printer.powerKw].some(
       (value) => !Number.isFinite(value) || value < 0,
     )
   )
-    throw new Error('Confira os valores da impressora.')
+    throw new DomainError('Confira os valores da impressora.')
   const channel = db.settings.channels.find((c) => c.id === sheet.channelId)
-  if (!channel) throw new Error('Selecione um canal de venda.')
+  if (!channel) throw new DomainError('Selecione um canal de venda.')
   if (
     !Number.isFinite(channel.percentFee) ||
     !Number.isFinite(channel.fixedFee) ||
@@ -561,16 +569,16 @@ export function priceQuote(sheet: Sheet, db: Database) {
     channel.percentFee >= 100 ||
     channel.fixedFee < 0
   )
-    throw new Error('Verifique as taxas do canal.')
+    throw new DomainError('Verifique as taxas do canal.')
   const denominator =
     1 - channel.percentFee / 100 - (sheet.mode === 'sale' ? (margin ?? 0) / 100 : 0)
   if (!manualPrice && denominator <= 0)
-    throw new Error('A soma da margem e da taxa percentual deve ser menor que 100%.')
+    throw new DomainError('A soma da margem e da taxa percentual deve ser menor que 100%.')
   const sourceCosts = new Map<string, number>()
   const average = (materialId: string) => {
     const balance = materialBalance(materialId, db.movements)
     if (balance.quantity <= 0)
-      throw new Error('Registre uma compra dos materiais usados antes de precificar.')
+      throw new DomainError('Registre uma compra dos materiais usados antes de precificar.')
     const cost = balance.average
     sourceCosts.set(materialId, cost)
     return cost
@@ -578,15 +586,15 @@ export function priceQuote(sheet: Sheet, db: Database) {
   const supplies = sheet.lines.reduce((sum, line) => {
     const material = db.materials.find((m) => m.id === line.materialId)
     if (!material || line.quantity < 0 || !Number.isFinite(line.quantity))
-      throw new Error('Verifique os insumos da ficha técnica.')
+      throw new DomainError('Verifique os insumos da ficha técnica.')
     return sum + line.quantity * average(line.materialId)
   }, 0)
   const filamentCost = sheet.filaments.reduce((sum, line) => {
     const material = db.materials.find((item) => item.id === line.materialId)
     if (!material || material.unit !== 'kg' || material.kind !== 'Filamento')
-      throw new Error('Selecione filamentos cadastrados em kg.')
+      throw new DomainError('Selecione filamentos cadastrados em kg.')
     if (!Number.isFinite(line.weightGrams) || line.weightGrams <= 0)
-      throw new Error('Informe um peso maior que zero para cada filamento.')
+      throw new DomainError('Informe um peso maior que zero para cada filamento.')
     return sum + (line.weightGrams / 1000) * average(material.id)
   }, 0)
   const costs: CostBreakdown = {
@@ -599,7 +607,7 @@ export function priceQuote(sheet: Sheet, db: Database) {
     labor: sheet.labor,
   }
   if (Object.values(costs).some((v) => !Number.isFinite(v) || v < 0))
-    throw new Error('Confira os valores nas configurações.')
+    throw new DomainError('Confira os valores nas configurações.')
   const unitCost = Object.values(costs).reduce((a, b) => a + b, 0)
   const batchCost = unitCost * batch
   const batchPrice = manualPrice
@@ -619,7 +627,7 @@ export function priceQuote(sheet: Sheet, db: Database) {
         : null
     : margin
   if (![batchPrice, unitPrice, profit, totalFees].every(Number.isFinite))
-    throw new Error('Os valores informados excedem o limite de cálculo.')
+    throw new DomainError('Os valores informados excedem o limite de cálculo.')
   const assumptions = {
     printerName: printer.name,
     channelName: channel.name,

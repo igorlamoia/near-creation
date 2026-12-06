@@ -14,7 +14,9 @@ export default function Modal({
   onClose: () => void
   children: ReactNode
 }) {
-  const [returnFocus] = useState(() => document.activeElement)
+  const [returnFocus] = useState(() =>
+    typeof document === 'undefined' ? null : document.activeElement,
+  )
   return (
     <Dialog
       open

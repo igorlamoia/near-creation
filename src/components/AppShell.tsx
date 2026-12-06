@@ -1,9 +1,16 @@
+'use client'
+
 import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from '@tanstack/react-router'
+import { usePathname, useRouter } from 'next/navigation'
+import { useNavigate } from '@/lib/navigation'
 import { X } from 'lucide-react'
 import Sidebar, { type SidebarPage } from './Sidebar'
 import Topbar from './Topbar'
 import { useAppStore } from '../store/useAppStore'
+import { logoutAction } from '@/server/auth/actions'
+import { usePricingDraft } from '@/store/usePricingDraft'
+import { blankSheet } from '@/lib/blankSheet'
+import { emptyDatabase } from '@/lib/domain'
 
 const labels: Record<SidebarPage, string> = {
   dashboard: 'Dashboard',
@@ -18,12 +25,10 @@ const labels: Record<SidebarPage, string> = {
 export default function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const navigate = useNavigate()
-  const pathname = useLocation({ select: (location) => location.pathname })
-  const { loading, loadError, notice, initialize, setNotice } = useAppStore()
-  const segment = pathname
-    .replace(/^\/near-creation(?=\/|$)/, '')
-    .replace(/^\//, '')
-    .split('/')[0]
+  const pathname = usePathname()
+  const { notice, setNotice } = useAppStore()
+  const router = useRouter()
+  const segment = pathname.replace(/^\//, '').split('/')[0]
   const page = (
     ['finance', 'purchases', 'materials', 'pricing', 'products', 'settings'].includes(segment)
       ? segment
@@ -31,32 +36,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ) as SidebarPage
 
   useEffect(() => {
-    void initialize()
-  }, [initialize])
-  useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 5000)
     return () => window.clearTimeout(timer)
   }, [notice, setNotice])
-
-  if (loading)
-    return (
-      <main className="mx-auto my-[100px] max-w-[600px] p-[30px]">
-        <h1 className="text-[clamp(2rem,3vw,3rem)] leading-[1.12]">Carregando seu ateliê...</h1>
-      </main>
-    )
-  if (loadError)
-    return (
-      <main className="mx-auto my-[100px] max-w-[600px] p-[30px] [&_p]:leading-[1.6] [&_p]:text-text-secondary">
-        <h1 className="text-[clamp(2rem,3vw,3rem)] leading-[1.12]">
-          Não foi possível abrir seus dados
-        </h1>
-        <p>{loadError}</p>
-        <p>
-          Os dados do navegador foram preservados. Verifique o armazenamento antes de continuar.
-        </p>
-      </main>
-    )
 
   return (
     <div className="flex min-h-screen">
@@ -70,7 +53,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
         onClose={() => setMenuOpen(false)}
       />
       <div className="min-w-0 flex-1">
-        <Topbar label={labels[page]} onMenu={() => setMenuOpen(true)} />
+        <Topbar label={labels[page]} onMenu={() => setMenuOpen(true)} onLogout={async () => {
+          await logoutAction()
+          usePricingDraft.setState({ sheet: blankSheet(emptyDatabase()), productDraft: { name: '', sku: '', category: '' }, editingProduct: '' })
+          router.replace('/login')
+          router.refresh()
+        }} />
         <main className="mx-auto max-w-[1550px] px-11 pt-[37px] pb-[70px] max-[1200px]:p-[30px] max-[620px]:px-4 max-[620px]:pt-[23px] max-[620px]:pb-[55px]">
           {children}
         </main>

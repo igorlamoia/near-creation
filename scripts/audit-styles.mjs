@@ -9,7 +9,7 @@ const inventoryPath = 'docs/superpowers/style-selector-inventory.md'
 
 function filesUnder(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    if (['node_modules', '.git', 'dist', 'coverage', '.vite'].includes(entry.name)) return []
+    if (['node_modules', '.git', 'dist', '.next', 'coverage', '.vite'].includes(entry.name)) return []
     const path = join(directory, entry.name)
     return entry.isDirectory() ? filesUnder(path) : [path]
   })
@@ -133,7 +133,7 @@ export function auditStyles(base = root, allowlist) {
     if (!allowedFiles.has(file)) errors.push(`Unexpected stylesheet: ${file}`)
   }
   for (const { file, specifier } of inventory.imports) {
-    if (file === 'src/main.tsx' && specifier === './styles/app.css') continue
+    if (file === 'src/app/layout.tsx' && specifier === '@/styles/app.css') continue
     const imported = fileName(base, resolve(base, dirname(file), specifier))
     if (file.endsWith('.css') && allowed.files.includes(imported)) continue
     if (allowed.files.includes(imported) && file === imported.replace(/\.css$/, '.tsx')) continue
@@ -141,10 +141,10 @@ export function auditStyles(base = root, allowlist) {
   }
   if (
     !inventory.imports.some(
-      ({ file, specifier }) => file === 'src/main.tsx' && specifier === './styles/app.css',
+      ({ file, specifier }) => file === 'src/app/layout.tsx' && specifier === '@/styles/app.css',
     )
   )
-    errors.push('Missing src/main.tsx import of ./styles/app.css')
+    errors.push('Missing src/app/layout.tsx import of @/styles/app.css')
   const app = inventory.styles.find(({ file }) => file === 'src/styles/app.css')
   if (!app) errors.push('Missing src/styles/app.css')
   else {

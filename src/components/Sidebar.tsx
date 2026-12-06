@@ -11,7 +11,7 @@ import {
   ShoppingBag,
   Wallet,
 } from 'lucide-react'
-import logo from '../public/img/near_creation_3d.svg'
+const logo = '/img/near_creation_3d.svg'
 import { cn } from '@/lib/utils'
 
 export type SidebarPage =

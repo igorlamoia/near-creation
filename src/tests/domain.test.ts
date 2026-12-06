@@ -85,6 +85,7 @@ describe('ledger de materiais', () => {
     db = reverseMaterialAdjustment(db, adjustment.id, '2026-01-03', 'Contagem corrigida')
     expect(db.movements.at(-1)?.valueDelta).toBe(50)
     expect(materialBalance('pla', db.movements)).toEqual({ quantity: 2, value: 200, average: 100 })
+    expect(() => reverseMaterialAdjustment(db, db.movements.at(-1)!.id, '2026-01-04', 'Outra correção')).toThrow('Apenas ajustes confirmados')
   })
 })
 
@@ -246,6 +247,16 @@ describe('compras e pagamentos', () => {
     db = reversePayment(db, db.payments[0].id, { date: '2026-01-02', method: 'Pix' })
     db = reversePurchase(db, purchaseId, '2026-01-03', 'Erro')
     expect(materialBalance('pla', db.movements)).toEqual({ quantity: 0, value: 0, average: 0 })
+  })
+
+  it('soma linhas repetidas do material ao validar um estorno de compra', () => {
+    let db = postPurchase(database(), {
+      kind: 'materials', classification: 'variable', category: 'Filamentos', description: 'PLA',
+      purchaseDate: '2026-01-01', dueDate: '2026-01-01',
+      lines: [{ materialId: 'pla', quantity: 1, unitCost: 100 }, { materialId: 'pla', quantity: 1, unitCost: 100 }],
+    })
+    db = postMaterialAdjustment(db, { materialId: 'pla', direction: 'out', quantity: 1, date: '2026-01-02', note: 'Uso' })
+    expect(() => reversePurchase(db, db.purchases[0].id, '2026-01-03', 'Erro')).toThrow('estoque atual')
   })
 
   it('separa caixa, despesa por competência e compra de estoque', () => {

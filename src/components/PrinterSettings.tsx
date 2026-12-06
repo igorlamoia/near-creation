@@ -4,6 +4,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Pencil, Plus, Save } from 'lucide-react'
 import { type Database, type Printer, id, money } from '../lib/domain'
+import type { Command } from '@/lib/commands'
 import IconAction from './IconAction'
 import Modal from './Modal'
 import SectionHeading from './SectionHeading'
@@ -89,10 +90,10 @@ function NumberField({
 
 export default function PrinterSettings({
   db,
-  commit,
+  run,
 }: {
   db: Database
-  commit: (next: Database, message: string) => Promise<boolean>
+  run: (command: Command, message: string) => Promise<boolean>
   flash: (message: string) => void
 }) {
   const [activeModal, setActiveModal] = useState<'printer' | 'energy' | null>(null)
@@ -109,12 +110,9 @@ export default function PrinterSettings({
         maintenanceLifetime: parseDecimal(value.maintenanceLifetime),
         powerKw: parseDecimal(value.powerKw),
       }
-      const printers = value.id
-        ? db.settings.printers.map((item) => (item.id === value.id ? printer : item))
-        : [...db.settings.printers, printer]
       if (
-        await commit(
-          { ...db, settings: { ...db.settings, printers } },
+        await run(
+          { type: 'savePrinter', printer },
           value.id ? 'Impressora atualizada.' : 'Impressora cadastrada.',
         )
       )
@@ -126,8 +124,8 @@ export default function PrinterSettings({
     validators: { onSubmit: energySchema },
     onSubmit: async ({ value }) => {
       if (
-        await commit(
-          { ...db, settings: { ...db.settings, energyTariff: parseDecimal(value.energy) } },
+        await run(
+          { type: 'saveEnergy', energy: parseDecimal(value.energy) },
           'Tarifa de energia salva.',
         )
       )

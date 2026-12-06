@@ -1,10 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import dynamic from 'next/dynamic'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { simulationShapeOptions, type SimulationShape } from '@/lib/scaleVisualization'
 import type { ScaleSimulationResult } from '@/lib/scaleSimulation'
 
-const ScaleVisualizer = lazy(() => import('./ScaleVisualizer'))
+const ScaleVisualizer = dynamic(() => import('./ScaleVisualizer'), {
+  ssr: false,
+  loading: () => <div className="flex size-full items-center justify-center p-6 text-center text-sm text-text-secondary" role="status">Carregando comparação 3D…</div>,
+})
 
 type SimulationViewerShellProps = {
   result: ScaleSimulationResult

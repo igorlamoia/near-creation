@@ -11,7 +11,8 @@ function fixture(css = '@import "tailwindcss";') {
   roots.push(root)
   mkdirSync(join(root, 'src', 'styles'), { recursive: true })
   writeFileSync(join(root, 'src', 'styles', 'app.css'), css)
-  writeFileSync(join(root, 'src', 'main.tsx'), "import './styles/app.css'\n")
+  mkdirSync(join(root, 'src', 'app'), { recursive: true })
+  writeFileSync(join(root, 'src', 'app', 'layout.tsx'), "import '@/styles/app.css'\n")
   return root
 }
 
@@ -30,13 +31,13 @@ describe('style boundary audit', () => {
     const root = fixture()
     writeFileSync(join(root, 'src', 'styles', 'extra.css'), '.card { padding: 1rem }')
     writeFileSync(
-      join(root, 'src', 'main.tsx'),
-      "import './styles/app.css'\nimport './styles/extra.css'\n",
+      join(root, 'src', 'app', 'layout.tsx'),
+      "import '@/styles/app.css'\nimport '../styles/extra.css'\n",
     )
     expect(auditStyles(root, empty).errors).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Unexpected stylesheet: src/styles/extra.css'),
-        expect.stringContaining('Unexpected stylesheet import: src/main.tsx -> ./styles/extra.css'),
+        expect.stringContaining('Unexpected stylesheet import: src/app/layout.tsx -> ../styles/extra.css'),
       ]),
     )
   })
@@ -49,12 +50,12 @@ describe('style boundary audit', () => {
 
   it('requires the approved entrypoint import and rejects stale CSS exceptions', () => {
     const root = fixture()
-    writeFileSync(join(root, 'src', 'main.tsx'), 'export {}\n')
+    writeFileSync(join(root, 'src', 'app', 'layout.tsx'), 'export {}\n')
     expect(
       auditStyles(root, { files: ['src/styles/deleted.css'], tokens: [], legacyTokens: [] }).errors,
     ).toEqual(
       expect.arrayContaining([
-        'Missing src/main.tsx import of ./styles/app.css',
+        'Missing src/app/layout.tsx import of @/styles/app.css',
         'Stale stylesheet allowlist entry: src/styles/deleted.css',
       ]),
     )
@@ -74,11 +75,11 @@ describe('style boundary audit', () => {
   it('rejects a legacy token after its migration allowlist entry is removed', () => {
     const root = fixture()
     writeFileSync(
-      join(root, 'src', 'main.tsx'),
-      "import './styles/app.css'\nconst view = <div className='panel' />\n",
+      join(root, 'src', 'app', 'layout.tsx'),
+      "import '@/styles/app.css'\nconst view = <div className='panel' />\n",
     )
     expect(auditStyles(root, { files: [], tokens: [], legacyTokens: ['panel'] }).errors).toContain(
-      'Unlisted legacy token: src/main.tsx: panel',
+      'Unlisted legacy token: src/app/layout.tsx: panel',
     )
   })
 })

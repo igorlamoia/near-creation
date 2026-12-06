@@ -1,7 +1,7 @@
 import { Eye, EyeOff, RotateCcw } from 'lucide-react'
 import type { Database, Product } from '@/lib/domain'
 import { money } from '@/lib/domain'
-import logo from '@/public/img/near_creation_3d.svg'
+const logo = '/img/near_creation_3d.svg'
 import IconAction from './IconAction'
 import ProductFilaments from './ProductFilaments'
 import SpotlightCard from './SpotlightCard'

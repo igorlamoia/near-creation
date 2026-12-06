@@ -114,7 +114,7 @@ export default function ScaleSimulator({
       visibility,
       visual: { shape, objectColor, showLabels },
     })
-    const path = `${import.meta.env.BASE_URL}simulator?n=${encodeURIComponent(encoded)}`
+    const path = `/simulator?n=${encodeURIComponent(encoded)}`
     const link = new URL(path, window.location.origin).toString()
     try {
       await navigator.clipboard.writeText(link)

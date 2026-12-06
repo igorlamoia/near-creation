@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 
-import './GlowCursor.css';
+import { cn } from '@/lib/utils';
 
 export interface GlowCursorProps extends Omit<HTMLAttributes<HTMLDivElement>, 'color'> {
   color?: string;
@@ -1037,9 +1037,9 @@ const GlowCursor = ({
   const mode = blendMode ?? (theme === 'light' ? 'normal' : 'screen');
 
   return (
-    <div ref={containerRef} className={`glow-cursor${className ? ` ${className}` : ''}`} style={style} {...rest}>
-      <canvas ref={canvasRef} className="glow-cursor__canvas" style={{ mixBlendMode: mode }} aria-hidden="true" />
-      {children && <div className="glow-cursor__content">{children}</div>}
+    <div ref={containerRef} className={cn('relative h-full w-full overflow-hidden', className)} style={style} {...rest}>
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 block h-full w-full select-none" style={{ mixBlendMode: mode }} aria-hidden="true" />
+      {children && <div className="relative z-[1] h-full w-full">{children}</div>}
     </div>
   );
 };

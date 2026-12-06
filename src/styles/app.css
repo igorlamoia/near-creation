@@ -1,11 +1,21 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import './style.css';
-@import './palette.css';
 
 @custom-variant data-open (&[data-state='open']);
 @custom-variant data-closed (&[data-state='closed']);
 @custom-variant data-checked (&[data-state='checked']);
+
+@theme {
+  --color-background: #090b12;
+  --color-surface: #121522;
+  --color-elevated: #1c2030;
+  --color-border: #292d41;
+  --color-brand-blue: #3868d9;
+  --color-brand-purple: #8860d8;
+  --color-brand-pink: #db55ad;
+  --color-text-primary: #f4f3fa;
+  --color-text-secondary: #a8aabe;
+}
 
 /* Shared shadcn tokens follow the NEAR palette. */
 @theme inline {
@@ -36,11 +46,26 @@
   --foreground: var(--color-text-primary);
 }
 
-[data-slot='tooltip-content'] {
-  @apply z-[70] border border-border bg-elevated text-text-primary shadow-lg;
-}
-[data-slot='tooltip-content'] svg {
-  @apply bg-elevated fill-elevated;
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-text-primary;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-synthesis: none;
+    min-width: 320px;
+  }
+
+  ::selection {
+    @apply bg-brand-purple text-text-primary;
+  }
+
+  :where(button, input, select):focus-visible {
+    outline: 2px solid var(--color-brand-purple);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

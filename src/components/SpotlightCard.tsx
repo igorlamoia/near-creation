@@ -1,8 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef } from 'react'
-
-import './SpotlightCard.css'
+import { cn } from '@/lib/utils'
 
 export type SpotlightShape = 'circle' | 'beam'
 
@@ -325,7 +324,10 @@ const SpotlightCard = ({
   return (
     <div
       ref={rootRef}
-      className={`spotlight-card${className ? ` ${className}` : ''}`}
+      className={cn(
+        'relative isolate overflow-hidden rounded-3xl bg-(--spotlight-card-surface) p-8 shadow-(--spotlight-card-shadow)',
+        className,
+      )}
       style={
         {
           '--spotlight-card-surface': palette.surface,
@@ -336,16 +338,27 @@ const SpotlightCard = ({
       }
       {...rest}
     >
-      <span ref={lightRef} className="spotlight-card__light" aria-hidden="true" />
+      <span
+        ref={lightRef}
+        className="pointer-events-none absolute inset-0 -z-[1] rounded-[inherit] opacity-0"
+        aria-hidden="true"
+      />
       <span
         ref={grainRef}
-        className="spotlight-card__grain"
+        className="pointer-events-none absolute inset-0 -z-[1] rounded-[inherit] bg-size-[160px_160px] opacity-0 mix-blend-overlay"
         style={{ backgroundImage: NOISE }}
         aria-hidden="true"
       />
       {children}
-      <span className="spotlight-card__border" aria-hidden="true" />
-      <span ref={edgeRef} className="spotlight-card__edge" aria-hidden="true" />
+      <span
+        className="pointer-events-none absolute inset-0 z-[1] rounded-[inherit] bg-(--spotlight-card-border) p-px [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)] [-webkit-mask:linear-gradient(#000_0_0)_content-box,linear-gradient(#000_0_0)] [-webkit-mask-composite:xor]"
+        aria-hidden="true"
+      />
+      <span
+        ref={edgeRef}
+        className="pointer-events-none absolute inset-0 z-[1] rounded-[inherit] p-px opacity-0 [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)] [-webkit-mask:linear-gradient(#000_0_0)_content-box,linear-gradient(#000_0_0)] [-webkit-mask-composite:xor]"
+        aria-hidden="true"
+      />
     </div>
   )
 }

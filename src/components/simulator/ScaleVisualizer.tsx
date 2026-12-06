@@ -215,7 +215,10 @@ function useReducedMotion() {
 
 function ViewerFallback() {
   return (
-    <div className="simulation-canvas-fallback" role="status">
+    <div
+      className="flex size-full items-center justify-center p-6 text-center text-sm text-text-secondary"
+      role="status"
+    >
       A visualização 3D não está disponível neste dispositivo. Os cálculos continuam funcionando.
     </div>
   )
@@ -246,20 +249,20 @@ export default function ScaleVisualizer(props: ScaleVisualizerProps) {
       : `Pessoa de 170 centímetros ao lado de um objeto de ${props.sizeCm.toFixed(2)} centímetros.`
 
   return (
-    <figure className="simulation-canvas-figure">
+    <figure className="m-0 size-full">
       {props.showLabels && (
-        <div className="simulation-scene-measures" aria-hidden="true">
-          <span className="simulation-scene-measure simulation-scene-measure-object">
+        <div className="pointer-events-none absolute inset-0 z-[5]" aria-hidden="true">
+          <span className="absolute left-[10px] top-[10px] whitespace-nowrap rounded border border-white/10 bg-black/35 px-2 py-1 text-[10px] font-medium text-white/70 backdrop-blur-sm">
             Objeto · {props.sizeCm.toFixed(2)} cm
           </span>
-          <span className="simulation-scene-measure simulation-scene-measure-person">
+          <span className="absolute bottom-[10px] left-[10px] whitespace-nowrap rounded border border-white/10 bg-black/35 px-2 py-1 text-[10px] font-medium text-white/70 backdrop-blur-sm">
             Pessoa · 170 cm
           </span>
         </div>
       )}
       <ViewerErrorBoundary>
         <Canvas
-          className="simulation-canvas"
+          className="size-full"
           camera={{ position: [2.5, 1.35, 4.2], fov: 35, near: 0.01, far: 100 }}
           dpr={[1, 1.5]}
           frameloop="demand"
@@ -297,7 +300,7 @@ export default function ScaleVisualizer(props: ScaleVisualizerProps) {
           <AdaptiveDpr />
         </Canvas>
       </ViewerErrorBoundary>
-      <figcaption className="simulation-scene-description">{description}</figcaption>
+      <figcaption className="sr-only">{description}</figcaption>
     </figure>
   )
 }

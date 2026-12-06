@@ -1,10 +1,13 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
-import { Clock3, Copy, Cuboid, Eye, EyeOff, Info, Percent, Ruler, Weight } from 'lucide-react'
-import DecimalInput from './DecimalInput'
-import Field from './Field'
+import { useMemo, useState } from 'react'
+import { Copy, Info, Ruler } from 'lucide-react'
+import { Panel } from './ui/panel'
 import SectionHeading from './SectionHeading'
+import SimulationResults from './simulator/SimulationResults'
+import SimulationControls from './simulator/SimulationControls'
+import SimulationReference from './simulator/SimulationReference'
+import SimulationViewerShell from './simulator/SimulationViewerShell'
 import { SegmentedControl } from './ui/segmented-control'
-import { Slider } from './ui/slider'
+import { Button } from './ui/button'
 import { money, number } from '../lib/domain'
 import {
   encodeSimulationPayload,
@@ -15,13 +18,7 @@ import {
   type SimulationMethod,
   type SimulationVisibility,
 } from '../lib/scaleSimulation'
-import {
-  DEFAULT_VISUAL_CONFIG,
-  simulationShapeOptions,
-  type SimulationShape,
-} from '../lib/scaleVisualization'
-
-const ScaleVisualizer = lazy(() => import('./simulator/ScaleVisualizer'))
+import { DEFAULT_VISUAL_CONFIG, type SimulationShape } from '../lib/scaleVisualization'
 
 type ScaleSimulatorProps = {
   base: Omit<ScaleSimulationBase, 'sizeCm' | 'basePercent'>
@@ -45,7 +42,6 @@ const methodOptions = [
 
 const formatTime = (hours: number) =>
   hours < 1 ? `${number(hours * 60)} min` : `${number(hours)} h`
-const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
 export default function ScaleSimulator({
   base,
@@ -118,7 +114,7 @@ export default function ScaleSimulator({
       visibility,
       visual: { shape, objectColor, showLabels },
     })
-    const path = `${import.meta.env.BASE_URL}simulator?n=${encodeURIComponent(encoded)}`
+    const path = `/simulator?n=${encodeURIComponent(encoded)}`
     const link = new URL(path, window.location.origin).toString()
     try {
       await navigator.clipboard.writeText(link)
@@ -133,138 +129,54 @@ export default function ScaleSimulator({
   const showFilament = allowVisibilitySelection || visibility.filament
 
   return (
-    <section className="panel scale-simulator">
+    <Panel className="mt-[18px] overflow-hidden [&>[data-slot=section-heading]]:items-center [&>[data-slot=section-heading]]:gap-5 max-[620px]:[&>[data-slot=section-heading]]:flex-col max-[620px]:[&>[data-slot=section-heading]]:items-stretch max-[620px]:[&>[data-slot=section-heading]_button]:w-full">
       <SectionHeading
         eyebrow="SIMULAÇÃO 3D"
         title="Tamanho, consumo e valor"
         text="Compare outros tamanhos mantendo as proporções tridimensionais da peça."
         action={
           result ? (
-            <button className="button button-outline" type="button" onClick={copyLink}>
+            <Button variant="appOutline" size="app" type="button" onClick={copyLink}>
               <Copy size={16} aria-hidden="true" /> Compartilhar simulação
-            </button>
+            </Button>
           ) : null
         }
       />
 
-      <div className="simulation-reference">
-        <div>
-          <Ruler aria-hidden="true" />
-          {editableReferenceSize ? (
-            <Field label="Tamanho original (cm)">
-              <DecimalInput
-                min="0.01"
-                step="0.01"
-                precision={2}
-                value={sizeCm == null ? null : round2(sizeCm)}
-                emptyValue={null}
-                placeholder="Ex.: 10"
-                onValueChange={(value) => {
-                  setSizeCm(value)
-                  setInputError('')
-                }}
-              />
-            </Field>
-          ) : (
-            <span>
-              <small>Tamanho original</small>
-              <strong>{sizeCm == null ? '—' : `${number(sizeCm)} cm`}</strong>
-            </span>
-          )}
-        </div>
-        <div>
-          <Percent aria-hidden="true" />
-          {editableReferenceSize ? (
-            <Field label="Escala original (%)">
-              <DecimalInput
-                min="0.01"
-                step="0.01"
-                precision={2}
-                value={round2(basePercent)}
-                emptyValue={null}
-                onValueChange={(value) => {
-                  if (value != null && value > 0) {
-                    setBasePercent(value)
-                    setPercent(value)
-                    setInputError('')
-                  }
-                }}
-              />
-            </Field>
-          ) : (
-            <span>
-              <small>Escala original</small>
-              <strong>{number(basePercent)}%</strong>
-            </span>
-          )}
-        </div>
-        <div>
-          <Cuboid aria-hidden="true" />
-          <span>
-            <small>Preço original</small>
-            <strong>{money(base.unitPrice)}</strong>
-          </span>
-        </div>
-        {allowVisibilitySelection ? (
-          <button
-            type="button"
-            className={`simulation-reference-toggle ${visibility.filament ? '' : 'is-hidden'}`}
-            aria-pressed={visibility.filament}
-            title="Alternar exibição do filamento no link"
-            onClick={() =>
-              setVisibility((current) => ({ ...current, filament: !current.filament }))
-            }
-          >
-            <Weight aria-hidden="true" />
-            <span>
-              <small>Filamento original</small>
-              <strong>{number(base.filaments.reduce((sum, item) => sum + item.grams, 0))} g</strong>
-            </span>
-          </button>
-        ) : visibility.filament ? (
-          <div>
-            <Weight aria-hidden="true" />
-            <span>
-              <small>Filamento original</small>
-              <strong>{number(base.filaments.reduce((sum, item) => sum + item.grams, 0))} g</strong>
-            </span>
-          </div>
-        ) : null}
-        {allowVisibilitySelection ? (
-          <button
-            type="button"
-            className={`simulation-reference-toggle ${visibility.time ? '' : 'is-hidden'}`}
-            aria-pressed={visibility.time}
-            title="Alternar exibição do tempo no link"
-            onClick={() => setVisibility((current) => ({ ...current, time: !current.time }))}
-          >
-            <Clock3 aria-hidden="true" />
-            <span>
-              <small>Tempo original</small>
-              <strong>{formatTime(base.timeHours)}</strong>
-            </span>
-          </button>
-        ) : visibility.time ? (
-          <div>
-            <Clock3 aria-hidden="true" />
-            <span>
-              <small>Tempo original</small>
-              <strong>{formatTime(base.timeHours)}</strong>
-            </span>
-          </div>
-        ) : null}
-      </div>
+      <SimulationReference
+        base={base}
+        sizeCm={sizeCm}
+        basePercent={basePercent}
+        editableReferenceSize={editableReferenceSize}
+        allowVisibilitySelection={allowVisibilitySelection}
+        visibility={visibility}
+        formatTime={formatTime}
+        onSizeChange={(value) => {
+          setSizeCm(value)
+          setInputError('')
+        }}
+        onBasePercentChange={(value) => {
+          if (value != null && value > 0) {
+            setBasePercent(value)
+            setPercent(value)
+            setInputError('')
+          }
+        }}
+        onToggleVisibility={(kind) =>
+          setVisibility((current) => ({ ...current, [kind]: !current[kind] }))
+        }
+      />
 
       {allowVisibilitySelection && (
-        <p className="simulation-visibility-hint">
+        <p className="-mt-3 mb-5 text-xs text-text-secondary">
           Clique em filamento ou tempo para escolher o que o cliente verá no link. Itens com
           transparência serão omitidos.
         </p>
       )}
 
       {!simulationBase ? (
-        <div className="simulation-empty">
-          <Ruler aria-hidden="true" />
+        <div className="flex items-center justify-center gap-3 rounded-xl border border-dashed border-brand-purple/50 bg-brand-purple/5 px-5 py-8 text-text-secondary [&_p]:m-0">
+          <Ruler className="text-brand-purple" aria-hidden="true" />
           <p>Informe o tamanho original da peça para iniciar a simulação.</p>
         </div>
       ) : (
@@ -280,7 +192,7 @@ export default function ScaleSimulator({
                 }}
                 options={methodOptions}
               />
-              <p className="field-hint simulation-method-hint">
+              <p className="mb-0 mt-[9px] text-[10px] text-text-secondary">
                 {method === 'detailed'
                   ? 'Escala filamento, energia e impressora; mantém mão de obra, acessórios e embalagem fixos.'
                   : 'Aplica o fator cúbico diretamente ao preço original.'}
@@ -288,166 +200,56 @@ export default function ScaleSimulator({
             </>
           )}
 
-          <div className="simulation-controls">
-            <Field label="Escala (%)">
-              <DecimalInput
-                min="0.01"
-                step="0.01"
-                precision={2}
-                value={round2(percent)}
-                emptyValue={null}
-                onValueChange={changePercent}
-              />
-            </Field>
-            <Field label="Tamanho simulado (cm)">
-              <DecimalInput
-                min="0.01"
-                step="0.01"
-                precision={2}
-                value={result ? round2(result.sizeCm) : null}
-                emptyValue={null}
-                onValueChange={changeCurrentSize}
-              />
-            </Field>
-            <Field label="Valor desejado (R$)">
-              <DecimalInput
-                min="0.01"
-                step="0.01"
-                precision={2}
-                value={result ? round2(result.unitPrice) : null}
-                emptyValue={null}
-                onValueChange={changePrice}
-              />
-            </Field>
-          </div>
-          <Slider
-            className="simulation-slider"
-            aria-label="Ajustar percentual do tamanho"
-            min={1}
-            max={sliderMax}
-            step={1}
-            value={[Math.max(1, Math.min(sliderMax, percent))]}
-            onValueChange={([value]) => changePercent(value)}
+          <SimulationControls
+            percent={percent}
+            result={result}
+            sliderMax={sliderMax}
+            onPercentChange={changePercent}
+            onSizeChange={changeCurrentSize}
+            onPriceChange={changePrice}
           />
 
           {(inputError || calculationError) && (
-            <p className="simulation-error" role="status">
+            <p
+              className="mb-4 rounded-lg border border-brand-pink/40 bg-brand-pink/10 p-3 text-xs text-brand-pink"
+              role="status"
+            >
               {inputError || calculationError}
             </p>
           )}
 
           {result && (
-            <div
-              className={`simulation-results ${!showTime && !showFilament ? 'simulation-results-price-only' : ''}`}
-            >
-              <div className="simulation-price">
-                <small>VALOR SIMULADO</small>
-                <strong>{money(result.unitPrice)}</strong>
-                <span>
-                  {number(result.sizeCm)} cm · {number(result.percent)}% da referência
-                </span>
-              </div>
-              {(showTime || showFilament) && (
-                <div className="simulation-estimates">
-                  {showTime && (
-                    <div>
-                      <Clock3 aria-hidden="true" />
-                      <span>
-                        <small>Tempo estimado</small>
-                        <strong>Até {formatTime(result.timeHours)}</strong>
-                      </span>
-                    </div>
-                  )}
-                  {showFilament && (
-                    <div>
-                      <Weight aria-hidden="true" />
-                      <span>
-                        <small>Filamento estimado</small>
-                        <strong>{number(result.totalFilamentGrams)} g</strong>
-                      </span>
-                    </div>
-                  )}
-                  {showFilament && (
-                    <div className="simulation-filaments">
-                      {result.filaments.map((filament, index) => (
-                        <span key={`${filament.name}-${index}`}>
-                          {filament.name}: <strong>{number(filament.grams)} g</strong>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <SimulationResults
+              result={result}
+              showTime={showTime}
+              showFilament={showFilament}
+              formatTime={formatTime}
+            />
           )}
 
-          <p className="simulation-disclaimer">
-            <Info size={16} aria-hidden="true" />
+          <p className="mt-4 flex items-start gap-2 rounded-lg bg-brand-blue/8 p-3 text-xs leading-5 text-text-secondary">
+            <Info size={16} className="mt-0.5 shrink-0 text-brand-blue" aria-hidden="true" />
             Estimativa tridimensional. Geometria, preenchimento, paredes, altura de camada e
             configurações do fatiador podem reduzir ou aumentar o consumo e o tempo reais.
           </p>
           {copyStatus && (
-            <p className="simulation-copy-status" role="status">
+            <p className="mb-0 mt-3 text-right text-xs text-text-secondary" role="status">
               {copyStatus}
             </p>
           )}
 
           {result && (
-            <div className="simulation-visual-section">
-              <div
-                className="simulation-shape-selector"
-                role="radiogroup"
-                aria-label="Formato do objeto"
-              >
-                {simulationShapeOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={shape === option.value}
-                    className={shape === option.value ? 'is-active' : ''}
-                    onClick={() => setShape(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <div className="simulation-canvas-shell">
-                <button
-                  type="button"
-                  className="simulation-label-toggle"
-                  aria-pressed={showLabels}
-                  onClick={() => setShowLabels((current) => !current)}
-                >
-                  {showLabels ? (
-                    <Eye size={16} aria-hidden="true" />
-                  ) : (
-                    <EyeOff size={16} aria-hidden="true" />
-                  )}
-                  {showLabels ? 'Ocultar medidas' : 'Mostrar medidas'}
-                </button>
-                <Suspense
-                  fallback={
-                    <div className="simulation-canvas-loading" role="status">
-                      Carregando comparação 3D…
-                    </div>
-                  }
-                >
-                  <ScaleVisualizer
-                    shape={shape}
-                    sizeCm={result.sizeCm}
-                    color={objectColor}
-                    showLabels={showLabels}
-                  />
-                </Suspense>
-              </div>
-              <p className="simulation-visual-hint">
-                Arraste para girar e use o gesto de pinça para aproximar.
-              </p>
-            </div>
+            <SimulationViewerShell
+              result={result}
+              shape={shape}
+              objectColor={objectColor}
+              showLabels={showLabels}
+              onShapeChange={setShape}
+              onToggleLabels={() => setShowLabels((current) => !current)}
+            />
           )}
         </>
       )}
-    </section>
+    </Panel>
   )
 }
